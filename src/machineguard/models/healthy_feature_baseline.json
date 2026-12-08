@@ -1,0 +1,37 @@
+{
+  "rms": {
+    "center": 0.1358728353740295,
+    "scale": 0.0023057868121309213,
+    "scale_method": "mad"
+  },
+  "std": {
+    "center": 0.0736560335646675,
+    "scale": 0.00396532933021377,
+    "scale_method": "mad"
+  },
+  "peak": {
+    "center": 0.52,
+    "scale": 0.07264740000000006,
+    "scale_method": "mad"
+  },
+  "crest_factor": {
+    "center": 3.8823429291314224,
+    "scale": 0.4529647707467818,
+    "scale_method": "mad"
+  },
+  "kurtosis": {
+    "center": 4.110583552146145,
+    "scale": 0.421748219966733,
+    "scale_method": "mad"
+  },
+  "dominant_frequency": {
+    "center": 987.3046875,
+    "scale": null,
+    "scale_method": null
+  },
+  "spectral_energy": {
+    "center": 1137769.44268,
+    "scale": 121294.77560743227,
+    "scale_method": "mad"
+  }
+}

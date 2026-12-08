@@ -270,7 +270,7 @@ The primary model is an **Isolation Forest**.
 The healthy training period is defined using the cutoff:
 
 ```text
-timestamp <= 2003-11-15
+timestamp < 2003-11-15 00:00:00
 ```
 
 This produces 969 samples for model training.
@@ -504,6 +504,51 @@ MLFLOW_TRACKING_URI=http://127.0.0.1:5001 \
 The forecasts consistently predicted an endpoint much earlier than the final
 recorded measurement. This experimental, run-specific estimate has low coverage
 and poor end-of-run accuracy. It has not been validated across bearings or machines.
+
+### Deviation from the healthy feature baseline
+
+The dashboard compares the latest measurement in the full dataset with the
+969 assumed-healthy training observations before `2003-11-15 00:00:00`. It
+shows the three largest absolute standardized deviations. The sign indicates
+whether the latest value is above or below the healthy median. These scores
+describe feature-level departures independently of the Isolation Forest's
+internal scoring and tree paths.
+
+For each feature, divide `value − healthy median` by `1.4826 × MAD`, where
+MAD is the median absolute distance from the healthy median. The median and
+MAD limit the influence of tail observations. For example, healthy RMS has a
+standard deviation of 0.01082 and a scaled MAD of 0.00231. When scaled MAD is
+at or below `sqrt(machine epsilon) × max(1, |healthy median|)`, the calculation
+tries `IQR / 1.349` with the same guard. If neither scale clears the guard, the
+dashboard shows the raw comparison and leaves the feature out of the ranking.
+Missing values are skipped.
+
+| Feature | Healthy median | Scale |
+| --- | ---: | ---: |
+| RMS | 0.135873 | 0.002306 |
+| Standard deviation | 0.073656 | 0.003965 |
+| Peak | 0.520000 | 0.072647 |
+| Crest factor | 3.882343 | 0.452965 |
+| Kurtosis | 4.110584 | 0.421748 |
+| Dominant frequency | 987.304688 Hz | Unavailable |
+| Spectral energy | 1,137,769.44 | 121,294.78 |
+
+Dominant frequency is concentrated in one FFT bin for 752 of the 969 healthy
+readings, so both robust spreads are zero. At the final reading it was
+3,859.38 Hz, a raw shift of +2,872.07 Hz. The six remaining features all use
+scaled MAD on this dataset.
+
+To reproduce the packaged reference from the committed feature CSV, run this
+command from the repository root. It prints the baseline JSON.
+
+```bash
+python -m machineguard.models.explain
+```
+
+The reference describes IMS Set 1, Bearing 4, X-axis. Correlated features can
+rank together, and very large values can reflect a narrow baseline spread as
+well as a large physical change. Rebuild the reference for a different bearing
+or training population.
 
 ---
 

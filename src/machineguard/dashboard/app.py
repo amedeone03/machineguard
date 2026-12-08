@@ -7,9 +7,23 @@ from machineguard.dashboard.api_client import (
     check_api_health,
     predict_anomaly,
 )
+from machineguard.models.explain import (
+    compute_feature_deviations,
+    load_healthy_feature_baseline,
+    rank_degradation_drivers,
+)
 
 
 ANOMALY_THRESHOLD = -0.06108184766069839
+FEATURE_LABELS = {
+    "rms": "RMS",
+    "std": "Standard deviation",
+    "peak": "Peak",
+    "crest_factor": "Crest factor",
+    "kurtosis": "Kurtosis",
+    "dominant_frequency": "Dominant frequency",
+    "spectral_energy": "Spectral energy",
+}
 
 
 st.set_page_config(
@@ -242,6 +256,36 @@ rul_col.metric(
     value=f"{latest_rul:.1f} h" if latest_measurement["rul_available"] else "N/A",
     help="Estimated time to the CRITICAL health boundary using this bearing's recent scores.",
 )
+
+st.subheader("Deviation from healthy baseline")
+
+deviations = compute_feature_deviations(latest_measurement, load_healthy_feature_baseline())
+top_deviations = rank_degradation_drivers(deviations)[:3]
+if top_deviations:
+    deviation_table = pd.DataFrame(top_deviations)[
+        ["feature", "value", "healthy_reference", "deviation"]
+    ]
+    deviation_table["feature"] = deviation_table["feature"].map(FEATURE_LABELS)
+    st.dataframe(
+        deviation_table,
+        hide_index=True,
+        column_config={
+            "feature": "Feature",
+            "value": st.column_config.NumberColumn("Latest value", format="%.5g"),
+            "healthy_reference": st.column_config.NumberColumn("Healthy median", format="%.5g"),
+            "deviation": st.column_config.NumberColumn("Scaled deviation", format="%+.2f"),
+        },
+    )
+else:
+    st.info("No standardized feature deviations are available for the latest measurement.")
+
+for row in deviations:
+    if row["difference"] is not None and row["deviation"] is None:
+        st.caption(
+            f"{FEATURE_LABELS[row['feature']]} is {row['value']:,.6g} with a healthy "
+            f"median of {row['healthy_reference']:,.6g}. The healthy spread is too "
+            "narrow for a standardized deviation."
+        )
 
 
 st.divider()
