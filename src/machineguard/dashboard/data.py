@@ -2,6 +2,7 @@ import pandas as pd
 
 from machineguard.dashboard.api_client import API_BASE_URL
 from machineguard.models.health import classify_health_state, compute_health_score
+from machineguard.models.rul import estimate_rul
 from machineguard.models.smoothing import smooth_health_scores
 from machineguard.models.trend import (
     HOURS_PER_DAY,
@@ -53,5 +54,8 @@ def load_measurements():
         dataframe["health_trend"] = dataframe["health_change_per_24h"].map(
             classify_health_trend, na_action="ignore"
         )
+        estimates = estimate_rul(smoothed_scores)
+        for column in estimates:
+            dataframe[column] = estimates[column].array
 
     return dataframe

@@ -455,6 +455,56 @@ this comparison. The healthy cutoff is an assumption, and the post-cutoff
 fraction describes observations rather than elapsed time or detection recall.
 Results describe a single run used in the existing model calibration.
 
+### Experimental remaining useful life
+
+The dashboard fits a straight line to smoothed health scores in the trailing
+12 hours through the current measurement. If the fitted line is
+`health = fitted_now + slope × elapsed_hours`, with elapsed hours measured
+from the current timestamp, the forecast is
+`rul_hours = (4.99044599579997 − fitted_now) / slope`. The predicted timestamp
+is the current timestamp plus `rul_hours`.
+
+The target is the existing `CRITICAL` boundary. It marks severe degradation
+above the scale's clipping floor. In this history the smoothed score reached
+zero on 293 readings, while the final reading was 0.95. The threshold is an
+operational proxy for end-of-run. It was reached several days before recording
+ended, and the precise time of physical failure is unavailable for comparison.
+
+An estimate requires current `DEGRADING` health and at least three distinct,
+scored timestamps spanning six hours or more. Gaps over six hours between
+scored readings restart the fit. The line must slope downward with `R² ≥ 0.5`,
+and the crossing must lie in the future within the span of observed data.
+Flat, improving, noisy, short, or already-critical histories display `N/A`.
+
+Every fit uses only the smoothed readings through its forecast timestamp. The
+fitter receives no final timestamp. The evaluator introduces that timestamp
+afterward to calculate actual remaining time and errors. The existing health
+calibration and `CRITICAL` boundary were derived retrospectively from this
+same run, so this is not an out-of-sample validation.
+
+With local MLflow running, use the saved serving run to reproduce the report.
+The optional `--predictions-csv` argument writes each forecast and its error.
+
+```bash
+MLFLOW_TRACKING_URI=http://127.0.0.1:5001 \
+  python -m machineguard.evaluation.rul_metrics \
+  --run-id f56d7424b48e42ee80d7e0e66dc6ebbf
+```
+
+| Metric | IMS Set 1, Bearing 4 X-axis |
+| --- | --- |
+| First available forecast | 2003-11-17 22:32:30 |
+| Last available forecast | 2003-11-18 01:52:30 |
+| Coverage | 0.97% (21 of 2,156 measurements) |
+| Final recorded measurement | 2003-11-25 23:39:56, RUL unavailable |
+| Mean absolute error to final recorded measurement | 183.35 hours |
+| Median absolute error | 183.78 hours |
+| Signed bias (predicted minus actual) | −183.35 hours |
+
+The forecasts consistently predicted an endpoint much earlier than the final
+recorded measurement. This experimental, run-specific estimate has low coverage
+and poor end-of-run accuracy. It has not been validated across bearings or machines.
+
 ---
 
 ## MLflow

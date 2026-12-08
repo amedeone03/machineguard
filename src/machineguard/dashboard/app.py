@@ -188,6 +188,7 @@ latest_smoothed_score = latest_measurement["smoothed_health_score"]
 latest_smoothed_state = latest_measurement["smoothed_health_state"]
 latest_trend = latest_measurement["health_trend"]
 latest_health_change = latest_measurement["health_change_per_24h"]
+latest_rul = latest_measurement["rul_hours"]
 latest_score = latest_measurement["anomaly_score"]
 latest_rms = latest_measurement["rms"]
 
@@ -220,7 +221,7 @@ health_col4.metric(
     value=f"{latest_rms:.4f}",
 )
 
-trend_col, rate_col = st.columns(2)
+trend_col, rate_col, rul_col = st.columns(3)
 
 trend_col.metric(
     label="Degradation trend",
@@ -234,6 +235,12 @@ rate_col.metric(
         if pd.notna(latest_health_change)
         else "N/A"
     ),
+)
+
+rul_col.metric(
+    label="Experimental RUL",
+    value=f"{latest_rul:.1f} h" if latest_measurement["rul_available"] else "N/A",
+    help="Estimated time to the CRITICAL health boundary using this bearing's recent scores.",
 )
 
 
@@ -466,5 +473,8 @@ st.dataframe(
             "Health change per 24 h", format="%+.2f"
         ),
         "health_change_per_hour": None,
+        "rul_hours": None,
+        "predicted_end_timestamp": None,
+        "rul_available": None,
     },
 )
