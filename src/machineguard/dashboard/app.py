@@ -186,6 +186,8 @@ latest_measurement = measurements.iloc[-1]
 
 latest_smoothed_score = latest_measurement["smoothed_health_score"]
 latest_smoothed_state = latest_measurement["smoothed_health_state"]
+latest_trend = latest_measurement["health_trend"]
+latest_health_change = latest_measurement["health_change_per_24h"]
 latest_score = latest_measurement["anomaly_score"]
 latest_rms = latest_measurement["rms"]
 
@@ -216,6 +218,22 @@ health_col3.metric(
 health_col4.metric(
     label="Latest RMS",
     value=f"{latest_rms:.4f}",
+)
+
+trend_col, rate_col = st.columns(2)
+
+trend_col.metric(
+    label="Degradation trend",
+    value=latest_trend.replace("_", " ") if pd.notna(latest_trend) else "N/A",
+)
+
+rate_col.metric(
+    label="Health change per 24 h",
+    value=(
+        f"{latest_health_change:+.1f} points"
+        if pd.notna(latest_health_change)
+        else "N/A"
+    ),
 )
 
 
@@ -422,6 +440,8 @@ health_columns = [
     "timestamp",
     "smoothed_health_score",
     "smoothed_health_state",
+    "health_trend",
+    "health_change_per_24h",
     "health_score",
     "health_state",
 ]
@@ -441,5 +461,10 @@ st.dataframe(
             "Smoothed health score", format="%.2f"
         ),
         "smoothed_health_state": "Smoothed health state",
+        "health_trend": "Degradation trend",
+        "health_change_per_24h": st.column_config.NumberColumn(
+            "Health change per 24 h", format="%+.2f"
+        ),
+        "health_change_per_hour": None,
     },
 )

@@ -382,6 +382,31 @@ with readings every 10 minutes, the median crossed into `DEGRADING` 20 minutes
 after the raw score. The observed delay depends on the cadence, prior readings,
 and how far the scores move across the boundary.
 
+### Degradation trend
+
+For each measurement, the dashboard fits a straight line to smoothed health
+scores in the trailing 24 hours, using elapsed hours as the predictor. The
+fitted slope is in health points per hour. Multiplying it by 24 gives the
+displayed rate in health points per 24 hours.
+
+The fit uses scored readings through the current measurement. It needs at
+least two distinct timestamps spanning at least 12 hours and starts a new
+segment after any gap greater than 12 hours between valid readings. An unscored
+current row or a window with insufficient coverage displays `N/A`.
+
+| Trend | Health change per 24 h | Calibration reference |
+| --- | --- | --- |
+| `STABLE` | Above −20.0765 | Small declines, flat trajectories, and positive slopes |
+| `DEGRADING` | From above −47.0214 through −20.0765 | 10th percentile of fitted rates in the assumed-healthy window |
+| `RAPIDLY_DEGRADING` | −47.0214 or below | 2.5th percentile of fitted rates after the healthy cutoff |
+
+The displayed boundaries are rounded. The 24-hour fit had a median absolute
+change of 0.23 points per 24 hours between adjacent valid rates, compared with
+0.92 for a 12-hour fit and 2.91 for a 6-hour fit. With the selected window,
+1,534 of the 2,156 historical rows have a rate. The final reading was `CRITICAL`
+at 0.95/100 and its trend was `STABLE` at −5.78 points per 24 hours. Health
+state describes the current score, while trend describes its recent direction.
+
 ---
 
 ## MLflow
