@@ -1,6 +1,7 @@
 import pandas as pd
 
 from machineguard.dashboard.api_client import API_BASE_URL
+from machineguard.models.health import compute_health_score
 
 import httpx
 
@@ -20,6 +21,11 @@ def load_measurements():
     if not dataframe.empty:
         dataframe["timestamp"] = pd.to_datetime(
             dataframe["timestamp"]
+        )
+        dataframe["health_score"] = (
+            dataframe["anomaly_score"]
+            .map(compute_health_score, na_action="ignore")
+            .astype(float)
         )
 
     return dataframe

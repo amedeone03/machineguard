@@ -1,4 +1,5 @@
 import altair as alt
+import pandas as pd
 import streamlit as st
 
 from machineguard.dashboard.data import load_measurements
@@ -183,6 +184,7 @@ else:
 
 latest_measurement = measurements.iloc[-1]
 
+latest_health_score = latest_measurement["health_score"]
 latest_score = latest_measurement["anomaly_score"]
 latest_rms = latest_measurement["rms"]
 latest_flag = latest_measurement["anomaly_flag"]
@@ -196,19 +198,28 @@ else:
 
 st.subheader("Current bearing health")
 
-health_col1, health_col2, health_col3 = st.columns(3)
+health_col1, health_col2, health_col3, health_col4 = st.columns(4)
 
 health_col1.metric(
+    label="Latest health score",
+    value=(
+        f"{latest_health_score:.1f} / 100"
+        if pd.notna(latest_health_score)
+        else "N/A"
+    ),
+)
+
+health_col2.metric(
     label="Current status",
     value=current_status,
 )
 
-health_col2.metric(
+health_col3.metric(
     label="Latest anomaly score",
-    value=f"{latest_score:.4f}",
+    value=f"{latest_score:.4f}" if pd.notna(latest_score) else "N/A",
 )
 
-health_col3.metric(
+health_col4.metric(
     label="Latest RMS",
     value=f"{latest_rms:.4f}",
 )

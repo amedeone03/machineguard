@@ -319,6 +319,27 @@ This gives the system both:
 - a continuous anomaly score
 - a binary anomaly flag
 
+### Bearing health score
+
+The dashboard derives a 0–100 health score from each stored anomaly score. Its
+current calibration comes from rescoring the 2,156 rows in
+`data/processed/ims_set1_bearing4_x_features.csv` with the serving Isolation
+Forest and scaler from MLflow run `f56d7424b48e42ee80d7e0e66dc6ebbf`.
+
+| Health score | Anomaly score | Reference observations |
+| --- | ---: | --- |
+| 0 | -0.22016255547240313 | 5th percentile of the 39 observations in the 24 hours ending at the last measurement (2003-11-25 23:39:56) |
+| 100 | 0.13465645964755527 | 95th percentile of the 969 assumed-healthy observations before 2003-11-15 |
+
+The dashboard linearly interpolates between the references and clamps scores
+outside them to 0 or 100. These percentiles reduce the influence of individual
+extremes. The fixed references keep the score comparable across date filters.
+The anomaly threshold maps to about 44.83 and continues to control the anomaly
+flag independently. Unscored measurements have no health score.
+
+This scale describes the model's output for this bearing and experiment.
+Recalibrate the references if the anomaly model or monitored population changes.
+
 ---
 
 ## MLflow
