@@ -407,6 +407,54 @@ change of 0.23 points per 24 hours between adjacent valid rates, compared with
 at 0.95/100 and its trend was `STABLE` at −5.78 points per 24 hours. Health
 state describes the current score, while trend describes its recent direction.
 
+### Historical early-detection evaluation
+
+Run the evaluation against the saved serving model and the committed feature
+CSV. This command uses local MLflow, reads the CSV, and writes a JSON report to
+standard output. It does not need FastAPI or PostgreSQL. Omit `--run-id` to
+evaluate the latest finished serving run.
+
+```bash
+MLFLOW_TRACKING_URI=http://127.0.0.1:5001 \
+  python -m machineguard.evaluation --run-id f56d7424b48e42ee80d7e0e66dc6ebbf
+```
+
+A warning is `DEGRADING` or `CRITICAL`. A critical episode requires `CRITICAL`
+throughout. Each episode is counted once, at the third consecutive qualifying
+reading, usually about 20 minutes after the first at the median 10-minute
+cadence. A nonqualifying or missing state ends the streak, as does a gap over
+20 minutes. The gap limit allows one missed nominal interval. Three readings
+produced three assumed-healthy warning episodes versus four with two readings,
+and confirmed the first warning and critical state 30 minutes earlier than a
+six-reading rule on this run.
+
+The assumed-healthy period ends at midnight on 2003-11-15. An episode confirmed
+before that cutoff counts as a false warning for this evaluation. A qualifying
+sequence that crosses the cutoff is assigned by its confirmation timestamp,
+and an already confirmed episode does not reconfirm at the cutoff. Lead time
+is measured from the first confirmation at or after the cutoff to the final
+recorded measurement. The raw and smoothed sustained-warning times use the
+same rule. The detection fraction counts post-cutoff scored rows in `DEGRADING`
+or `CRITICAL` and divides by all scored post-cutoff rows.
+
+| Metric | IMS Set 1, Bearing 4 X-axis |
+| --- | --- |
+| First raw warning observation at or after cutoff, before persistence | 2003-11-15 09:08:46 |
+| First sustained warning, raw and smoothed | 2003-11-17 10:32:30 |
+| Smoothing delay for first sustained warning | 0 minutes |
+| First sustained critical, smoothed | 2003-11-19 11:16:07 |
+| Final recorded measurement | 2003-11-25 23:39:56 |
+| Sustained warning lead time | 205.12 hours |
+| Sustained critical lead time | 156.40 hours |
+| Smoothed warning episodes | 23 total, 3 confirmed during the assumed-healthy period |
+| Smoothed post-cutoff detection fraction | 70.26% (834 of 1,187 scored rows) |
+
+This evaluation does not reproduce a 48-hour lead. The endpoint is the last
+recorded measurement. The precise time of physical failure is unavailable for
+this comparison. The healthy cutoff is an assumption, and the post-cutoff
+fraction describes observations rather than elapsed time or detection recall.
+Results describe a single run used in the existing model calibration.
+
 ---
 
 ## MLflow
