@@ -184,8 +184,8 @@ else:
 
 latest_measurement = measurements.iloc[-1]
 
-latest_health_score = latest_measurement["health_score"]
-latest_health_state = latest_measurement["health_state"]
+latest_smoothed_score = latest_measurement["smoothed_health_score"]
+latest_smoothed_state = latest_measurement["smoothed_health_state"]
 latest_score = latest_measurement["anomaly_score"]
 latest_rms = latest_measurement["rms"]
 
@@ -195,17 +195,17 @@ st.subheader("Current bearing health")
 health_col1, health_col2, health_col3, health_col4 = st.columns(4)
 
 health_col1.metric(
-    label="Latest health score",
+    label="Latest smoothed health score",
     value=(
-        f"{latest_health_score:.1f} / 100"
-        if pd.notna(latest_health_score)
+        f"{latest_smoothed_score:.1f} / 100"
+        if pd.notna(latest_smoothed_score)
         else "N/A"
     ),
 )
 
 health_col2.metric(
     label="Current status",
-    value=latest_health_state if pd.notna(latest_health_state) else "N/A",
+    value=latest_smoothed_state if pd.notna(latest_smoothed_state) else "N/A",
 )
 
 health_col3.metric(
@@ -417,7 +417,29 @@ else:
 
 st.subheader("Recent measurements")
 
+recent_measurements = filtered_measurements.tail(20)
+health_columns = [
+    "timestamp",
+    "smoothed_health_score",
+    "smoothed_health_state",
+    "health_score",
+    "health_state",
+]
+
 st.dataframe(
-    filtered_measurements.tail(20),
+    recent_measurements,
     use_container_width=True,
+    column_order=health_columns + recent_measurements.columns.difference(
+        health_columns, sort=False
+    ).tolist(),
+    column_config={
+        "health_score": st.column_config.NumberColumn(
+            "Raw health score", format="%.2f"
+        ),
+        "health_state": "Raw health state",
+        "smoothed_health_score": st.column_config.NumberColumn(
+            "Smoothed health score", format="%.2f"
+        ),
+        "smoothed_health_state": "Smoothed health state",
+    },
 )

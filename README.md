@@ -342,10 +342,8 @@ Recalibrate the references if the anomaly model or monitored population changes.
 
 ### Bearing health states
 
-The dashboard classifies each historical measurement using its unrounded health
-score. The Current status metric uses the latest measurement across the full
-dataset, and the recent measurements table shows `health_state` for each row.
-An unscored measurement has no state and displays `N/A` in Current status.
+The dashboard derives a raw `health_state` for each scored historical
+measurement using its unrounded `health_score`.
 
 | State | Health-score rule | Reference |
 | --- | --- | --- |
@@ -361,6 +359,28 @@ raw anomaly score is strictly below its existing threshold.
 The post-cutoff scores overlap the training distribution, so these states
 describe individual observations from this model and bearing. A state can
 change from one measurement to the next.
+
+### Smoothed bearing health
+
+For each scored measurement at time `t`, `smoothed_health_score` is the median
+of scored observations in `(t − 45 minutes, t]` through that measurement.
+The dashboard classifies the unrounded median with the same state thresholds.
+The 45-minute window usually contains five readings spanning 40 minutes at the
+median 10-minute cadence. A single scored reading is enough to start the window
+or resume after a gap. Missing scores are excluded from the median, and an
+unscored row has no smoothed score or state.
+
+The current panel shows the latest smoothed score and state across the full
+dataset, independently of date filters. Both metrics show `N/A` if the latest
+measurement is unscored. Recent measurements shows the raw and smoothed scores
+and states together.
+
+Across all 2,156 historical observations, the trailing median reduced adjacent
+state changes from 400 to 94. The first three-reading degradation episode on
+November 17 was visible immediately after a gap. In a later episode that day
+with readings every 10 minutes, the median crossed into `DEGRADING` 20 minutes
+after the raw score. The observed delay depends on the cadence, prior readings,
+and how far the scores move across the boundary.
 
 ---
 
@@ -731,35 +751,86 @@ cd machineguard
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install -e . pytest
 ```
 
-### Install the project
+### Start local PostgreSQL and MLflow
+
+Run these commands from the repository root with Docker running. Creating the
+SQLite file before starting Compose lets the bind mount work on a fresh checkout.
 
 ```bash
-pip install -e .
+touch mlflow.db
+mkdir -p mlartifacts
+docker compose up -d postgres mlflow
+docker compose exec -T postgres pg_isready -U machineguard -d machineguard
+curl --fail http://127.0.0.1:5001/health
 ```
+
+The PostgreSQL host port is `5433`, and the MLflow UI is available at
+[127.0.0.1:5001](http://127.0.0.1:5001). If either readiness check fails while
+the services start, rerun it before continuing.
+
+### Configure the host API and prepare local data
+
+```bash
+export MLFLOW_TRACKING_URI=http://127.0.0.1:5001
+export DB_HOST=127.0.0.1 DB_PORT=5433 DB_NAME=machineguard
+export DB_USER=machineguard DB_PASSWORD=machineguard
+```
+
+The serving run uses `mlflow-artifacts:/` URIs. The HTTP tracking server serves
+those artifacts from `mlartifacts/`. If `machineguard-isolation-forest-serving`
+already has a finished run with the model, scaler, and threshold, reuse it.
+On a fresh store or when those artifacts are missing, run the existing trainer
+in the same shell to log them to the local server.
+
+```bash
+python -m machineguard.models.train
+```
+
+For a fresh local PostgreSQL volume, seed Bearing 4, import the feature CSV, and
+backfill historical scores for the dashboard. Skip this step if the local
+volume already contains scored measurements.
+
+```bash
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U machineguard -d machineguard <<'SQL'
+INSERT INTO bearings (name, experiment, channel)
+SELECT 'Bearing 4', 'IMS Set 1', 'X-axis'
+WHERE NOT EXISTS (SELECT 1 FROM bearings);
+SQL
+python -m machineguard.data.load_processed
+python -m machineguard.models.score_history
+```
+
+### Run FastAPI and Streamlit
+
+Start the API in the shell with the exported settings. If it is already
+running, restart it to pick up those settings. Restart it after retraining as
+well, since it caches the loaded model.
+
+```bash
+python -m uvicorn machineguard.api.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal at the repository root, start Streamlit against the local
+API and open [127.0.0.1:8501](http://127.0.0.1:8501).
+
+```bash
+source .venv/bin/activate
+MACHINEGUARD_API_URL=http://127.0.0.1:8000 \
+  python -m streamlit run src/machineguard/dashboard/app.py
+```
+
+To run the application containers instead of the two host processes, use
+`docker compose up -d --build api dashboard` after preparing the local model and
+data. The containers use Compose service names for their connections.
 
 ### Run tests
 
 ```bash
-pytest
+python -m pytest
 ```
-
-### Run FastAPI
-
-```bash
-uvicorn machineguard.api.main:app \
-  --host 0.0.0.0 \
-  --port 8000
-```
-
-### Run Streamlit
-
-```bash
-streamlit run src/machineguard/dashboard/app.py
-```
-
-Docker Compose can also be used for the local PostgreSQL, MLflow, API, and dashboard environment.
 
 ---
 

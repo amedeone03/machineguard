@@ -74,14 +74,10 @@ services:
       - "8501:8501"
 
     environment:
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_NAME: machineguard
-      DB_USER: machineguard
-      DB_PASSWORD: machineguard
+      MACHINEGUARD_API_URL: http://api:8000
 
     depends_on:
-      - postgres
+      - api
 
 
 volumes:
