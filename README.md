@@ -550,6 +550,38 @@ rank together, and very large values can reflect a narrow baseline spread as
 well as a large physical change. Rebuild the reference for a different bearing
 or training population.
 
+### Maintenance recommendations
+
+The dashboard derives a recommendation for the latest measurement from the
+smoothed health state and the 24-hour degradation trend. Smoothed health sets
+the default action. Rapid decline escalates the action for degraded health.
+
+| Smoothed health | Degradation trend | Recommended action | Severity |
+| --- | --- | --- | --- |
+| `NORMAL` | Any or unavailable | Continue monitoring | Low |
+| `DEGRADING` | Stable, degrading, or unavailable | Schedule inspection | Medium |
+| `DEGRADING` | Rapidly degrading | Inspect within 24 hours | High |
+| `CRITICAL` | Stable, degrading, or unavailable | Inspect within 24 hours | High |
+| `CRITICAL` | Rapidly degrading | Replacement recommended | Critical |
+
+The reason can include the experimental RUL and up to two feature deviations
+from the healthy baseline. Both provide context. Neither affects the action
+or severity. The current RUL estimator returns estimates only in the
+`DEGRADING` state. An unscored latest measurement has no recommendation.
+
+| Historical measurement | Smoothed health / trend | Experimental RUL | Recommended action |
+| --- | --- | ---: | --- |
+| 2003-10-31 02:49:46 | `NORMAL` / unavailable | — | Continue monitoring |
+| 2003-11-17 10:32:30 | `DEGRADING` / unavailable | — | Schedule inspection |
+| 2003-11-17 22:52:30 | `DEGRADING` / `RAPIDLY_DEGRADING` | 8.25 h | Inspect within 24 hours |
+| 2003-11-25 23:39:56 | `CRITICAL` / `STABLE` | — | Inspect within 24 hours |
+
+These are decision-support rules based on MachineGuard's calibrated indicators.
+The inspection interval is a policy choice, and the rules have not been
+validated for industrial use. The historical run contained no reading with
+both `CRITICAL` health and a `RAPIDLY_DEGRADING` trend, so it produced no
+replacement recommendation.
+
 ---
 
 ## MLflow

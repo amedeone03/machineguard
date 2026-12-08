@@ -12,6 +12,7 @@ from machineguard.models.explain import (
     load_healthy_feature_baseline,
     rank_degradation_drivers,
 )
+from machineguard.services.maintenance import recommend_maintenance
 
 
 ANOMALY_THRESHOLD = -0.06108184766069839
@@ -257,10 +258,27 @@ rul_col.metric(
     help="Estimated time to the CRITICAL health boundary using this bearing's recent scores.",
 )
 
-st.subheader("Deviation from healthy baseline")
-
 deviations = compute_feature_deviations(latest_measurement, load_healthy_feature_baseline())
 top_deviations = rank_degradation_drivers(deviations)[:3]
+
+st.subheader(
+    "Recommended action",
+    help="Rule-based decision support using MachineGuard's health indicators.",
+)
+if pd.notna(latest_smoothed_state):
+    recommendation = recommend_maintenance(
+        latest_smoothed_state,
+        latest_trend if pd.notna(latest_trend) else None,
+        rul_hours=latest_rul if latest_measurement["rul_available"] else None,
+        top_degradation_drivers=top_deviations,
+    )
+    st.markdown(f"**{recommendation['action']}**")
+    st.caption(recommendation["reason"])
+else:
+    st.info("A scored health state is required for a maintenance recommendation.")
+
+st.subheader("Deviation from healthy baseline")
+
 if top_deviations:
     deviation_table = pd.DataFrame(top_deviations)[
         ["feature", "value", "healthy_reference", "deviation"]
