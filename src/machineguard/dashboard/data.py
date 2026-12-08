@@ -1,7 +1,7 @@
 import pandas as pd
 
 from machineguard.dashboard.api_client import API_BASE_URL
-from machineguard.models.health import compute_health_score
+from machineguard.models.health import classify_health_state, compute_health_score
 
 import httpx
 
@@ -26,6 +26,9 @@ def load_measurements():
             dataframe["anomaly_score"]
             .map(compute_health_score, na_action="ignore")
             .astype(float)
+        )
+        dataframe["health_state"] = dataframe["health_score"].map(
+            classify_health_state, na_action="ignore"
         )
 
     return dataframe

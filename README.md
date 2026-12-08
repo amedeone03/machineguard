@@ -340,6 +340,28 @@ flag independently. Unscored measurements have no health score.
 This scale describes the model's output for this bearing and experiment.
 Recalibrate the references if the anomaly model or monitored population changes.
 
+### Bearing health states
+
+The dashboard classifies each historical measurement using its unrounded health
+score. The Current status metric uses the latest measurement across the full
+dataset, and the recent measurements table shows `health_state` for each row.
+An unscored measurement has no state and displays `N/A` in Current status.
+
+| State | Health-score rule | Reference |
+| --- | --- | --- |
+| `NORMAL` | 53.41736042815209 or higher | 10th percentile of the 969 assumed-healthy training observations |
+| `DEGRADING` | Strictly between the boundaries | Below the healthy reference and above the severe-degradation reference |
+| `CRITICAL` | 4.99044599579997 or lower | 90th percentile of the final 39 observations in the last 24 hours |
+
+The boundaries classify about 90% of the training observations as `NORMAL`
+and 35 of 39 final-day readings as `CRITICAL`. The anomaly threshold maps to
+44.83, inside `DEGRADING`. The API still sets the anomaly flag only when the
+raw anomaly score is strictly below its existing threshold.
+
+The post-cutoff scores overlap the training distribution, so these states
+describe individual observations from this model and bearing. A state can
+change from one measurement to the next.
+
 ---
 
 ## MLflow

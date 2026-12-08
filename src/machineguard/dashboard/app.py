@@ -185,15 +185,9 @@ else:
 latest_measurement = measurements.iloc[-1]
 
 latest_health_score = latest_measurement["health_score"]
+latest_health_state = latest_measurement["health_state"]
 latest_score = latest_measurement["anomaly_score"]
 latest_rms = latest_measurement["rms"]
-latest_flag = latest_measurement["anomaly_flag"]
-
-
-if latest_flag:
-    current_status = "CRITICAL"
-else:
-    current_status = "NORMAL"
 
 
 st.subheader("Current bearing health")
@@ -211,7 +205,7 @@ health_col1.metric(
 
 health_col2.metric(
     label="Current status",
-    value=current_status,
+    value=latest_health_state if pd.notna(latest_health_state) else "N/A",
 )
 
 health_col3.metric(
