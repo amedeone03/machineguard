@@ -1,3 +1,5 @@
+from time import monotonic
+
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -6,6 +8,11 @@ from machineguard.dashboard.data import load_measurements
 from machineguard.dashboard.api_client import (
     check_api_health,
     predict_anomaly,
+)
+from machineguard.dashboard.replay import (
+    PLAYBACK_INTERVALS,
+    ReplayState,
+    visible_measurements,
 )
 from machineguard.models.explain import (
     compute_feature_deviations,
@@ -46,497 +53,565 @@ st.write(
 # API status and live prediction
 # ---------------------------------------------------------
 
-st.subheader("Live prediction")
-
-try:
-    health = check_api_health()
-
-    st.success(
-        f"API status: {health['status']}"
-    )
-
-except Exception as exc:
-    st.error(
-        f"API unavailable: {exc}"
-    )
+replay_enabled = st.sidebar.toggle("Live Replay")
 
 
-with st.form("prediction_form"):
-    col1, col2 = st.columns(2)
-
-    with col1:
-        rms = st.number_input(
-            "RMS",
-            value=0.063,
-            format="%.6f",
-        )
-
-        std = st.number_input(
-            "Standard deviation",
-            value=0.063,
-            format="%.6f",
-        )
-
-        peak = st.number_input(
-            "Peak",
-            value=0.36,
-            format="%.6f",
-        )
-
-        crest_factor = st.number_input(
-            "Crest factor",
-            value=5.7,
-            format="%.6f",
-        )
-
-    with col2:
-        kurtosis = st.number_input(
-            "Kurtosis",
-            value=3.4,
-            format="%.6f",
-        )
-
-        dominant_frequency = st.number_input(
-            "Dominant frequency",
-            value=45.0,
-            format="%.2f",
-        )
-
-        spectral_energy = st.number_input(
-            "Spectral energy",
-            value=100.0,
-            format="%.2f",
-        )
-
-    submitted = st.form_submit_button(
-        "Predict bearing condition"
-    )
-
-
-if submitted:
-    features = {
-        "rms": rms,
-        "std": std,
-        "peak": peak,
-        "crest_factor": crest_factor,
-        "kurtosis": kurtosis,
-        "dominant_frequency": dominant_frequency,
-        "spectral_energy": spectral_energy,
-    }
+if not replay_enabled:
+    st.subheader("Live prediction")
 
     try:
-        prediction = predict_anomaly(features)
+        health = check_api_health()
 
-        result_col1, result_col2, result_col3 = st.columns(3)
-
-        result_col1.metric(
-            "Status",
-            prediction["status"],
-        )
-
-        result_col2.metric(
-            "Anomaly score",
-            f"{prediction['anomaly_score']:.4f}",
-        )
-
-        result_col3.metric(
-            "Anomaly flag",
-            str(prediction["anomaly_flag"]),
+        st.success(
+            f"API status: {health['status']}"
         )
 
     except Exception as exc:
         st.error(
-            f"Prediction failed: {exc}"
+            f"API unavailable: {exc}"
         )
 
 
-st.divider()
+    with st.form("prediction_form"):
+        col1, col2 = st.columns(2)
 
+        with col1:
+            rms = st.number_input(
+                "RMS",
+                value=0.063,
+                format="%.6f",
+            )
 
-# ---------------------------------------------------------
-# Historical measurements
-# ---------------------------------------------------------
+            std = st.number_input(
+                "Standard deviation",
+                value=0.063,
+                format="%.6f",
+            )
 
-measurements = load_measurements()
+            peak = st.number_input(
+                "Peak",
+                value=0.36,
+                format="%.6f",
+            )
 
+            crest_factor = st.number_input(
+                "Crest factor",
+                value=5.7,
+                format="%.6f",
+            )
 
-# ---------------------------------------------------------
-# Sidebar filters
-# ---------------------------------------------------------
+        with col2:
+            kurtosis = st.number_input(
+                "Kurtosis",
+                value=3.4,
+                format="%.6f",
+            )
 
-st.sidebar.header("Filters")
+            dominant_frequency = st.number_input(
+                "Dominant frequency",
+                value=45.0,
+                format="%.2f",
+            )
 
-min_date = measurements["timestamp"].min().date()
-max_date = measurements["timestamp"].max().date()
+            spectral_energy = st.number_input(
+                "Spectral energy",
+                value=100.0,
+                format="%.2f",
+            )
 
-selected_dates = st.sidebar.date_input(
-    "Date range",
-    value=(min_date, max_date),
-    min_value=min_date,
-    max_value=max_date,
-)
-
-
-if len(selected_dates) == 2:
-    start_date, end_date = selected_dates
-
-    filtered_measurements = measurements[
-        measurements["timestamp"]
-        .dt.date
-        .between(
-            start_date,
-            end_date,
-        )
-    ]
-else:
-    filtered_measurements = measurements
-
-
-# ---------------------------------------------------------
-# Current bearing health
-# Always based on latest measurement in full dataset
-# ---------------------------------------------------------
-
-latest_measurement = measurements.iloc[-1]
-
-latest_smoothed_score = latest_measurement["smoothed_health_score"]
-latest_smoothed_state = latest_measurement["smoothed_health_state"]
-latest_trend = latest_measurement["health_trend"]
-latest_health_change = latest_measurement["health_change_per_24h"]
-latest_rul = latest_measurement["rul_hours"]
-latest_score = latest_measurement["anomaly_score"]
-latest_rms = latest_measurement["rms"]
-
-
-st.subheader("Current bearing health")
-
-health_col1, health_col2, health_col3, health_col4 = st.columns(4)
-
-health_col1.metric(
-    label="Latest smoothed health score",
-    value=(
-        f"{latest_smoothed_score:.1f} / 100"
-        if pd.notna(latest_smoothed_score)
-        else "N/A"
-    ),
-)
-
-health_col2.metric(
-    label="Current status",
-    value=latest_smoothed_state if pd.notna(latest_smoothed_state) else "N/A",
-)
-
-health_col3.metric(
-    label="Latest anomaly score",
-    value=f"{latest_score:.4f}" if pd.notna(latest_score) else "N/A",
-)
-
-health_col4.metric(
-    label="Latest RMS",
-    value=f"{latest_rms:.4f}",
-)
-
-trend_col, rate_col, rul_col = st.columns(3)
-
-trend_col.metric(
-    label="Degradation trend",
-    value=latest_trend.replace("_", " ") if pd.notna(latest_trend) else "N/A",
-)
-
-rate_col.metric(
-    label="Health change per 24 h",
-    value=(
-        f"{latest_health_change:+.1f} points"
-        if pd.notna(latest_health_change)
-        else "N/A"
-    ),
-)
-
-rul_col.metric(
-    label="Experimental RUL",
-    value=f"{latest_rul:.1f} h" if latest_measurement["rul_available"] else "N/A",
-    help="Estimated time to the CRITICAL health boundary using this bearing's recent scores.",
-)
-
-deviations = compute_feature_deviations(latest_measurement, load_healthy_feature_baseline())
-top_deviations = rank_degradation_drivers(deviations)[:3]
-
-st.subheader(
-    "Recommended action",
-    help="Rule-based decision support using MachineGuard's health indicators.",
-)
-if pd.notna(latest_smoothed_state):
-    recommendation = recommend_maintenance(
-        latest_smoothed_state,
-        latest_trend if pd.notna(latest_trend) else None,
-        rul_hours=latest_rul if latest_measurement["rul_available"] else None,
-        top_degradation_drivers=top_deviations,
-    )
-    st.markdown(f"**{recommendation['action']}**")
-    st.caption(recommendation["reason"])
-else:
-    st.info("A scored health state is required for a maintenance recommendation.")
-
-st.subheader("Deviation from healthy baseline")
-
-if top_deviations:
-    deviation_table = pd.DataFrame(top_deviations)[
-        ["feature", "value", "healthy_reference", "deviation"]
-    ]
-    deviation_table["feature"] = deviation_table["feature"].map(FEATURE_LABELS)
-    st.dataframe(
-        deviation_table,
-        hide_index=True,
-        column_config={
-            "feature": "Feature",
-            "value": st.column_config.NumberColumn("Latest value", format="%.5g"),
-            "healthy_reference": st.column_config.NumberColumn("Healthy median", format="%.5g"),
-            "deviation": st.column_config.NumberColumn("Scaled deviation", format="%+.2f"),
-        },
-    )
-else:
-    st.info("No standardized feature deviations are available for the latest measurement.")
-
-for row in deviations:
-    if row["difference"] is not None and row["deviation"] is None:
-        st.caption(
-            f"{FEATURE_LABELS[row['feature']]} is {row['value']:,.6g} with a healthy "
-            f"median of {row['healthy_reference']:,.6g}. The healthy spread is too "
-            "narrow for a standardized deviation."
+        submitted = st.form_submit_button(
+            "Predict bearing condition"
         )
 
 
-st.divider()
+    if submitted:
+        features = {
+            "rms": rms,
+            "std": std,
+            "peak": peak,
+            "crest_factor": crest_factor,
+            "kurtosis": kurtosis,
+            "dominant_frequency": dominant_frequency,
+            "spectral_energy": spectral_energy,
+        }
+
+        try:
+            prediction = predict_anomaly(features)
+
+            result_col1, result_col2, result_col3 = st.columns(3)
+
+            result_col1.metric(
+                "Status",
+                prediction["status"],
+            )
+
+            result_col2.metric(
+                "Anomaly score",
+                f"{prediction['anomaly_score']:.4f}",
+            )
+
+            result_col3.metric(
+                "Anomaly flag",
+                str(prediction["anomaly_flag"]),
+            )
+
+        except Exception as exc:
+            st.error(
+                f"Prediction failed: {exc}"
+            )
 
 
-# ---------------------------------------------------------
-# Selected period summary
-# ---------------------------------------------------------
-
-st.subheader("Selected period summary")
-
-total_measurements = len(filtered_measurements)
-
-anomalous_measurements = int(
-    filtered_measurements["anomaly_flag"]
-    .fillna(False)
-    .sum()
-)
-
-anomaly_percentage = (
-    anomalous_measurements / total_measurements * 100
-    if total_measurements > 0
-    else 0
-)
-
-if not filtered_measurements.empty:
-    minimum_anomaly_score = (
-        filtered_measurements["anomaly_score"].min()
-    )
-else:
-    minimum_anomaly_score = None
+    st.divider()
 
 
-col1, col2, col3, col4 = st.columns(4)
+def render_history(measurements, filtered_measurements):
+    # ---------------------------------------------------------
+    # Current bearing health
+    # Based on the latest visible measurement
+    # ---------------------------------------------------------
 
-col1.metric(
-    label="Measurements",
-    value=total_measurements,
-)
+    latest_measurement = measurements.iloc[-1]
 
-col2.metric(
-    label="Anomalous measurements",
-    value=anomalous_measurements,
-)
-
-col3.metric(
-    label="Anomaly rate",
-    value=f"{anomaly_percentage:.1f}%",
-)
-
-col4.metric(
-    label="Minimum anomaly score",
-    value=(
-        f"{minimum_anomaly_score:.4f}"
-        if minimum_anomaly_score is not None
-        else "N/A"
-    ),
-)
+    latest_smoothed_score = latest_measurement["smoothed_health_score"]
+    latest_smoothed_state = latest_measurement["smoothed_health_state"]
+    latest_trend = latest_measurement["health_trend"]
+    latest_health_change = latest_measurement["health_change_per_24h"]
+    latest_rul = latest_measurement["rul_hours"]
+    latest_score = latest_measurement["anomaly_score"]
+    latest_rms = latest_measurement["rms"]
 
 
-# ---------------------------------------------------------
-# RMS chart
-# ---------------------------------------------------------
+    st.subheader("Current bearing health")
 
-st.subheader("RMS vibration over time")
+    health_col1, health_col2, health_col3, health_col4 = st.columns(4)
 
-if filtered_measurements.empty:
-    st.info(
-        "No measurements are available for the selected date range."
-    )
-
-else:
-    st.line_chart(
-        filtered_measurements,
-        x="timestamp",
-        y="rms",
+    health_col1.metric(
+        label="Latest smoothed health score",
+        value=(
+            f"{latest_smoothed_score:.1f} / 100"
+            if pd.notna(latest_smoothed_score)
+            else "N/A"
+        ),
     )
 
-
-# ---------------------------------------------------------
-# Anomaly score chart
-# ---------------------------------------------------------
-
-st.subheader("Anomaly score over time")
-
-anomaly_data = filtered_measurements.dropna(
-    subset=["anomaly_score"]
-).copy()
-
-
-if anomaly_data.empty:
-    st.info(
-        "No anomaly scores are available for the selected date range."
+    health_col2.metric(
+        label="Current status",
+        value=latest_smoothed_state if pd.notna(latest_smoothed_state) else "N/A",
     )
 
-else:
-    score_line = (
-        alt.Chart(anomaly_data)
-        .mark_line()
-        .encode(
-            x=alt.X(
-                "timestamp:T",
-                title="Timestamp",
-            ),
-            y=alt.Y(
-                "anomaly_score:Q",
-                title="Anomaly score",
-            ),
-            tooltip=[
-                alt.Tooltip(
+    health_col3.metric(
+        label="Latest anomaly score",
+        value=f"{latest_score:.4f}" if pd.notna(latest_score) else "N/A",
+    )
+
+    health_col4.metric(
+        label="Latest RMS",
+        value=f"{latest_rms:.4f}",
+    )
+
+    trend_col, rate_col, rul_col = st.columns(3)
+
+    trend_col.metric(
+        label="Degradation trend",
+        value=latest_trend.replace("_", " ") if pd.notna(latest_trend) else "N/A",
+    )
+
+    rate_col.metric(
+        label="Health change per 24 h",
+        value=(
+            f"{latest_health_change:+.1f} points"
+            if pd.notna(latest_health_change)
+            else "N/A"
+        ),
+    )
+
+    rul_col.metric(
+        label="Experimental RUL",
+        value=f"{latest_rul:.1f} h" if latest_measurement["rul_available"] else "N/A",
+        help="Estimated time to the CRITICAL health boundary using this bearing's recent scores.",
+    )
+
+    deviations = compute_feature_deviations(latest_measurement, load_healthy_feature_baseline())
+    top_deviations = rank_degradation_drivers(deviations)[:3]
+
+    st.subheader(
+        "Recommended action",
+        help="Rule-based decision support using MachineGuard's health indicators.",
+    )
+    if pd.notna(latest_smoothed_state):
+        recommendation = recommend_maintenance(
+            latest_smoothed_state,
+            latest_trend if pd.notna(latest_trend) else None,
+            rul_hours=latest_rul if latest_measurement["rul_available"] else None,
+            top_degradation_drivers=top_deviations,
+        )
+        st.markdown(f"**{recommendation['action']}**")
+        st.caption(recommendation["reason"])
+    else:
+        st.info("A scored health state is required for a maintenance recommendation.")
+
+    st.subheader("Deviation from healthy baseline")
+
+    if top_deviations:
+        deviation_table = pd.DataFrame(top_deviations)[
+            ["feature", "value", "healthy_reference", "deviation"]
+        ]
+        deviation_table["feature"] = deviation_table["feature"].map(FEATURE_LABELS)
+        st.dataframe(
+            deviation_table,
+            hide_index=True,
+            column_config={
+                "feature": "Feature",
+                "value": st.column_config.NumberColumn("Latest value", format="%.5g"),
+                "healthy_reference": st.column_config.NumberColumn("Healthy median", format="%.5g"),
+                "deviation": st.column_config.NumberColumn("Scaled deviation", format="%+.2f"),
+            },
+        )
+    else:
+        st.info("No standardized feature deviations are available for the latest measurement.")
+
+    for row in deviations:
+        if row["difference"] is not None and row["deviation"] is None:
+            st.caption(
+                f"{FEATURE_LABELS[row['feature']]} is {row['value']:,.6g} with a healthy "
+                f"median of {row['healthy_reference']:,.6g}. The healthy spread is too "
+                "narrow for a standardized deviation."
+            )
+
+
+    st.divider()
+
+
+    # ---------------------------------------------------------
+    # Selected period summary
+    # ---------------------------------------------------------
+
+    st.subheader("Selected period summary")
+
+    total_measurements = len(filtered_measurements)
+
+    anomalous_measurements = int(
+        filtered_measurements["anomaly_flag"]
+        .fillna(False)
+        .sum()
+    )
+
+    anomaly_percentage = (
+        anomalous_measurements / total_measurements * 100
+        if total_measurements > 0
+        else 0
+    )
+
+    if not filtered_measurements.empty:
+        minimum_anomaly_score = (
+            filtered_measurements["anomaly_score"].min()
+        )
+    else:
+        minimum_anomaly_score = None
+
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric(
+        label="Measurements",
+        value=total_measurements,
+    )
+
+    col2.metric(
+        label="Anomalous measurements",
+        value=anomalous_measurements,
+    )
+
+    col3.metric(
+        label="Anomaly rate",
+        value=f"{anomaly_percentage:.1f}%",
+    )
+
+    col4.metric(
+        label="Minimum anomaly score",
+        value=(
+            f"{minimum_anomaly_score:.4f}"
+            if minimum_anomaly_score is not None
+            else "N/A"
+        ),
+    )
+
+
+    # ---------------------------------------------------------
+    # RMS chart
+    # ---------------------------------------------------------
+
+    st.subheader("RMS vibration over time")
+
+    if filtered_measurements.empty:
+        st.info(
+            "No measurements are available for the selected date range."
+        )
+
+    else:
+        st.line_chart(
+            filtered_measurements,
+            x="timestamp",
+            y="rms",
+        )
+
+
+    # ---------------------------------------------------------
+    # Anomaly score chart
+    # ---------------------------------------------------------
+
+    st.subheader("Anomaly score over time")
+
+    anomaly_data = filtered_measurements.dropna(
+        subset=["anomaly_score"]
+    ).copy()
+
+
+    if anomaly_data.empty:
+        st.info(
+            "No anomaly scores are available for the selected date range."
+        )
+
+    else:
+        score_line = (
+            alt.Chart(anomaly_data)
+            .mark_line()
+            .encode(
+                x=alt.X(
                     "timestamp:T",
                     title="Timestamp",
                 ),
-                alt.Tooltip(
+                y=alt.Y(
                     "anomaly_score:Q",
                     title="Anomaly score",
-                    format=".4f",
                 ),
-            ],
-        )
-    )
-
-    anomalous_points = (
-        alt.Chart(
-            anomaly_data[
-                anomaly_data["anomaly_flag"] == True
-            ]
-        )
-        .mark_circle(
-            size=35
-        )
-        .encode(
-            x=alt.X(
-                "timestamp:T",
-                title="Timestamp",
-            ),
-            y=alt.Y(
-                "anomaly_score:Q",
-                title="Anomaly score",
-            ),
-            tooltip=[
-                alt.Tooltip(
-                    "timestamp:T",
-                    title="Timestamp",
-                ),
-                alt.Tooltip(
-                    "anomaly_score:Q",
-                    title="Anomaly score",
-                    format=".4f",
-                ),
-            ],
-        )
-    )
-
-    threshold_line = (
-        alt.Chart(
-            {
-                "values": [
-                    {
-                        "threshold": ANOMALY_THRESHOLD
-                    }
-                ]
-            }
-        )
-        .mark_rule(
-            strokeDash=[6, 4]
-        )
-        .encode(
-            y=alt.Y(
-                "threshold:Q",
-                title="Anomaly score",
+                tooltip=[
+                    alt.Tooltip(
+                        "timestamp:T",
+                        title="Timestamp",
+                    ),
+                    alt.Tooltip(
+                        "anomaly_score:Q",
+                        title="Anomaly score",
+                        format=".4f",
+                    ),
+                ],
             )
         )
-    )
 
-    anomaly_chart = (
-        score_line
-        + anomalous_points
-        + threshold_line
-    ).properties(
-        height=400
-    )
+        anomalous_points = (
+            alt.Chart(
+                anomaly_data[
+                    anomaly_data["anomaly_flag"] == True
+                ]
+            )
+            .mark_circle(
+                size=35
+            )
+            .encode(
+                x=alt.X(
+                    "timestamp:T",
+                    title="Timestamp",
+                ),
+                y=alt.Y(
+                    "anomaly_score:Q",
+                    title="Anomaly score",
+                ),
+                tooltip=[
+                    alt.Tooltip(
+                        "timestamp:T",
+                        title="Timestamp",
+                    ),
+                    alt.Tooltip(
+                        "anomaly_score:Q",
+                        title="Anomaly score",
+                        format=".4f",
+                    ),
+                ],
+            )
+        )
 
-    st.altair_chart(
-        anomaly_chart,
+        threshold_line = (
+            alt.Chart(
+                {
+                    "values": [
+                        {
+                            "threshold": ANOMALY_THRESHOLD
+                        }
+                    ]
+                }
+            )
+            .mark_rule(
+                strokeDash=[6, 4]
+            )
+            .encode(
+                y=alt.Y(
+                    "threshold:Q",
+                    title="Anomaly score",
+                )
+            )
+        )
+
+        anomaly_chart = (
+            score_line
+            + anomalous_points
+            + threshold_line
+        ).properties(
+            height=400
+        )
+
+        st.altair_chart(
+            anomaly_chart,
+            use_container_width=True,
+        )
+
+        st.caption(
+            f"Anomaly threshold: {ANOMALY_THRESHOLD:.4f}. "
+            "Scores below the threshold are classified as anomalous."
+        )
+
+
+    # ---------------------------------------------------------
+    # Recent measurements
+    # ---------------------------------------------------------
+
+    st.subheader("Recent measurements")
+
+    recent_measurements = filtered_measurements.tail(20)
+    health_columns = [
+        "timestamp",
+        "smoothed_health_score",
+        "smoothed_health_state",
+        "health_trend",
+        "health_change_per_24h",
+        "health_score",
+        "health_state",
+    ]
+
+    st.dataframe(
+        recent_measurements,
         use_container_width=True,
+        column_order=health_columns + recent_measurements.columns.difference(
+            health_columns, sort=False
+        ).tolist(),
+        column_config={
+            "health_score": st.column_config.NumberColumn(
+                "Raw health score", format="%.2f"
+            ),
+            "health_state": "Raw health state",
+            "smoothed_health_score": st.column_config.NumberColumn(
+                "Smoothed health score", format="%.2f"
+            ),
+            "smoothed_health_state": "Smoothed health state",
+            "health_trend": "Degradation trend",
+            "health_change_per_24h": st.column_config.NumberColumn(
+                "Health change per 24 h", format="%+.2f"
+            ),
+            "health_change_per_hour": None,
+            "rul_hours": None,
+            "predicted_end_timestamp": None,
+            "rul_available": None,
+        },
     )
 
-    st.caption(
-        f"Anomaly threshold: {ANOMALY_THRESHOLD:.4f}. "
-        "Scores below the threshold are classified as anomalous."
+
+def render_replay(measurements):
+    st.subheader("Live Replay")
+    st.caption("Simulated live stream from historical NASA IMS measurements.")
+    st.sidebar.caption("Replay shows all observations through the current position.")
+
+    state = st.session_state.replay_state
+    speed = st.selectbox(
+        "Playback speed",
+        list(PLAYBACK_INTERVALS),
+        key="replay_speed",
+        format_func=lambda value: f"{value}x",
+    )
+    state = state.with_speed(speed, monotonic())
+    total = len(measurements)
+    start, pause, reset = st.columns(3)
+    if start.button("Start / Resume", disabled=state.running or state.cursor + 1 >= total):
+        st.session_state.replay_state = state.start(total, monotonic())
+        st.rerun()
+    if pause.button("Pause", disabled=not state.running):
+        st.session_state.replay_state = state.pause()
+        st.rerun()
+    if reset.button("Reset"):
+        st.session_state.replay_state = state.reset()
+        st.session_state.replay_target = 1
+        st.rerun()
+
+    with st.form("replay_jump"):
+        target = st.number_input(
+            "Jump to observation", min_value=1, max_value=total, key="replay_target"
+        )
+        if st.form_submit_button("Jump"):
+            st.session_state.replay_state = state.seek(target - 1, total)
+            st.rerun()
+    st.session_state.replay_state = state
+
+    @st.fragment(run_every=state.interval if state.running else None)
+    def playback():
+        previous = st.session_state.replay_state
+        current = previous.advance(total, monotonic())
+        st.session_state.replay_state = current
+        if previous.running and not current.running:
+            st.rerun()
+
+        visible = visible_measurements(measurements, current)
+        position = len(visible)
+        timestamp = visible["timestamp"].iloc[-1]
+        st.progress(position / total, text=f"Replay progress {position:,} / {total:,}")
+        st.caption(f"Current replay time {timestamp:%Y-%m-%d %H:%M:%S}")
+        if position == total:
+            st.caption("Replay complete")
+        render_history(visible, visible)
+
+    playback()
+
+
+if replay_enabled:
+    if "replay_measurements" not in st.session_state:
+        st.session_state.replay_measurements = load_measurements()
+        st.session_state.replay_state = ReplayState()
+    measurements = st.session_state.replay_measurements
+    if measurements.empty:
+        st.info("No historical measurements are available to replay.")
+    else:
+        render_replay(measurements)
+else:
+    for key in ("replay_measurements", "replay_state", "replay_target", "replay_speed"):
+        st.session_state.pop(key, None)
+    measurements = load_measurements()
+    if measurements.empty:
+        st.info("No historical measurements are available.")
+        st.stop()
+
+    st.sidebar.header("Filters")
+
+    min_date = measurements["timestamp"].min().date()
+    max_date = measurements["timestamp"].max().date()
+
+    selected_dates = st.sidebar.date_input(
+        "Date range",
+        value=(min_date, max_date),
+        min_value=min_date,
+        max_value=max_date,
     )
 
 
-# ---------------------------------------------------------
-# Recent measurements
-# ---------------------------------------------------------
+    if len(selected_dates) == 2:
+        start_date, end_date = selected_dates
 
-st.subheader("Recent measurements")
+        filtered_measurements = measurements[
+            measurements["timestamp"]
+            .dt.date
+            .between(
+                start_date,
+                end_date,
+            )
+        ]
+    else:
+        filtered_measurements = measurements
 
-recent_measurements = filtered_measurements.tail(20)
-health_columns = [
-    "timestamp",
-    "smoothed_health_score",
-    "smoothed_health_state",
-    "health_trend",
-    "health_change_per_24h",
-    "health_score",
-    "health_state",
-]
-
-st.dataframe(
-    recent_measurements,
-    use_container_width=True,
-    column_order=health_columns + recent_measurements.columns.difference(
-        health_columns, sort=False
-    ).tolist(),
-    column_config={
-        "health_score": st.column_config.NumberColumn(
-            "Raw health score", format="%.2f"
-        ),
-        "health_state": "Raw health state",
-        "smoothed_health_score": st.column_config.NumberColumn(
-            "Smoothed health score", format="%.2f"
-        ),
-        "smoothed_health_state": "Smoothed health state",
-        "health_trend": "Degradation trend",
-        "health_change_per_24h": st.column_config.NumberColumn(
-            "Health change per 24 h", format="%+.2f"
-        ),
-        "health_change_per_hour": None,
-        "rul_hours": None,
-        "predicted_end_timestamp": None,
-        "rul_available": None,
-    },
-)
+    render_history(measurements, filtered_measurements)

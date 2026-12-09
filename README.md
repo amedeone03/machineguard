@@ -582,6 +582,28 @@ validated for industrial use. The historical run contained no reading with
 both `CRITICAL` health and a `RAPIDLY_DEGRADING` trend, so it produced no
 replacement recommendation.
 
+### Live Replay
+
+Turn on **Live Replay** in the Streamlit sidebar to simulate the arrival of the
+historical NASA IMS measurements. Start / Resume advances one observation at a
+time, Pause holds the current observation, and Reset returns to the first
+observation. Use **Jump to observation** to inspect a point directly. Playback
+stops on the final measurement. Turn off the sidebar toggle to return to the
+historical dashboard and its date filters.
+
+Speed controls target one observation every 2 seconds at `1x`, 0.4 seconds at
+`5x`, and 0.1 seconds at `20x`. These speeds compress the original sampling
+cadence and gaps. Timestamp-based calculations still use the original times,
+and slower dashboard renders can reduce the effective playback speed.
+
+Replay takes a read-only session snapshot from `GET /measurements` through the
+same local API as the historical dashboard. The existing calculations for
+smoothing, trend, and experimental RUL use only each observation's history.
+The dashboard then renders only the snapshot prefix through the replay cursor,
+including charts, feature deviations, and recommendations. Historical date
+filters and the live prediction form are inactive in replay. The simulation
+uses the saved measurements and makes no database writes.
+
 ---
 
 ## MLflow
