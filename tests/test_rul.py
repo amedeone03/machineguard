@@ -4,7 +4,10 @@ import pandas as pd
 import pytest
 
 from machineguard.dashboard.data import load_measurements
-from machineguard.evaluation.rul_metrics import evaluate_rul_history, summarize_rul_history
+from machineguard.evaluation.rul_metrics import (
+    evaluate_rul_history,
+    summarize_rul_history,
+)
 from machineguard.models.health import DEGRADED_REFERENCE_SCORE, HEALTHY_REFERENCE_SCORE
 from machineguard.models.rul import RUL_END_OF_LIFE_SCORE, estimate_rul
 

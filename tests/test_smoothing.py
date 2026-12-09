@@ -88,6 +88,7 @@ def test_dashboard_derives_smoothed_state_without_replacing_raw_fields():
             timestamps,
             anomaly_scores,
             [False] * 4 + [True, None],
+            strict=True,
         )
     ]
 

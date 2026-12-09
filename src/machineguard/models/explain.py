@@ -7,7 +7,6 @@ import pandas as pd
 
 from machineguard.models.train import HEALTHY_TRAIN_END, ML_FEATURES
 
-
 MAD_TO_SCALE = 1.4826
 IQR_TO_SCALE = 1.349
 RELATIVE_SCALE_FLOOR = np.sqrt(np.finfo(float).eps)

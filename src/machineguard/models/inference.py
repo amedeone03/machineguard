@@ -7,7 +7,6 @@ import pandas as pd
 
 from machineguard.models.train import ML_FEATURES
 
-
 EXPERIMENT_NAME = "machineguard-isolation-forest-serving"
 
 
@@ -48,7 +47,7 @@ def load_threshold(run_id):
         configuration_dir.glob("*.json")
     )
 
-    with open(json_file, "r") as file:
+    with open(json_file) as file:
         configuration = json.load(file)
 
     return configuration["healthy_threshold"]

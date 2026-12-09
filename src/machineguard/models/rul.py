@@ -1,8 +1,10 @@
 import numpy as np
 import pandas as pd
 
-from machineguard.models.health import CRITICAL_MAX_HEALTH_SCORE, NORMAL_MIN_HEALTH_SCORE
-
+from machineguard.models.health import (
+    CRITICAL_MAX_HEALTH_SCORE,
+    NORMAL_MIN_HEALTH_SCORE,
+)
 
 RUL_WINDOW = pd.Timedelta(hours=12)
 RUL_MIN_SPAN = RUL_WINDOW / 2

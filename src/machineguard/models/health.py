@@ -1,6 +1,5 @@
 from math import isnan
 
-
 # IMS Set 1, Bearing 4 X-axis scores from the current serving model.
 DEGRADED_REFERENCE_SCORE = -0.22016255547240313  # Final 24 hours, 5th percentile.
 HEALTHY_REFERENCE_SCORE = 0.13465645964755527  # Healthy training window, 95th percentile.

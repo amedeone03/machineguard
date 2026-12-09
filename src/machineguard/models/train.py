@@ -1,15 +1,13 @@
-from pathlib import Path
 import json
 import tempfile
+from pathlib import Path
 
 import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
-
 from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler
-
 
 ML_FEATURES = [
     "rms",

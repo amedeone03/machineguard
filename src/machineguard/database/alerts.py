@@ -24,7 +24,7 @@ def sync_alerts(bearing_id: int) -> int:
         if not measurements:
             return 0
 
-        timestamps, scores, flags = zip(*measurements)
+        timestamps, scores, flags = zip(*measurements, strict=True)
         index = pd.DatetimeIndex(timestamps)
         states = bearing_alert_states(
             bearing_id, pd.Series(scores, index=index, dtype=float), pd.Series(flags, index=index)

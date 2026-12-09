@@ -3,12 +3,18 @@ services:
     image: postgres:18
 
     environment:
-      POSTGRES_DB: machineguard
-      POSTGRES_USER: machineguard
-      POSTGRES_PASSWORD: machineguard
+      POSTGRES_DB: ${DB_NAME:-machineguard}
+      POSTGRES_USER: ${DB_USER:-machineguard}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-machineguard}
 
     ports:
-      - "5433:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
     volumes:
       - postgres_data:/var/lib/postgresql
@@ -34,7 +40,13 @@ services:
       - mlflow:5000,localhost:*,127.0.0.1:*
 
     ports:
-      - "5001:5000"
+      - "127.0.0.1:5001:5000"
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
     volumes:
       - ./mlflow.db:/mlflow/mlflow.db
@@ -45,20 +57,28 @@ services:
     build: .
 
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
     environment:
       MLFLOW_TRACKING_URI: http://mlflow:5000
 
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_NAME: machineguard
-      DB_USER: machineguard
-      DB_PASSWORD: machineguard
+      DB_NAME: ${DB_NAME:-machineguard}
+      DB_USER: ${DB_USER:-machineguard}
+      DB_PASSWORD: ${DB_PASSWORD:-machineguard}
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
     depends_on:
-      - postgres
-      - mlflow
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
 
 
   dashboard:
@@ -72,13 +92,14 @@ services:
       - --server.port=8501
 
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
 
     environment:
       MACHINEGUARD_API_URL: http://api:8000
 
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 
 volumes:

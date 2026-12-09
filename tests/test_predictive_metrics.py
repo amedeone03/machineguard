@@ -9,7 +9,6 @@ from machineguard.evaluation.predictive_metrics import (
     find_episode_confirmations,
 )
 
-
 CUTOFF = pd.Timestamp("2003-11-15")
 
 

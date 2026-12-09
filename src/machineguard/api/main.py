@@ -1,31 +1,100 @@
+import logging
 from datetime import datetime
 from functools import lru_cache
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from mlflow.exceptions import MlflowException
+from psycopg import OperationalError
 from psycopg.errors import UndefinedTable
 from psycopg.rows import dict_row
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from machineguard.database.connection import get_connection
-from machineguard.database.alerts import list_recent_alerts
+from machineguard import __version__
 from machineguard.data.ingestion import (
     update_measurement_prediction,
 )
+from machineguard.database.alerts import list_recent_alerts
+from machineguard.database.connection import get_connection
 from machineguard.models.inference import (
     load_inference_pipeline,
     predict_anomaly,
 )
 from machineguard.services.fleet import BEARINGS, PRIMARY_BEARING, summarize_fleet
 
-
 app = FastAPI(
     title="MachineGuard API",
-    version="0.1.0",
+    version=__version__,
 )
+logger = logging.getLogger(__name__)
+BearingQuery = Annotated[int, Query(gt=0)]
+
+
+@app.exception_handler(OperationalError)
+async def database_unavailable(request: Request, exc: OperationalError):
+    logger.warning("Database request failed for %s", request.url.path, exc_info=exc)
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable."})
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, exc: RequestValidationError):
+    errors = [
+        {key: value for key, value in error.items() if key not in {"input", "ctx"}}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"]
+    service: Literal["machineguard"]
+
+
+class MeasurementResponse(BaseModel):
+    timestamp: datetime
+    rms: float | None
+    std: float | None
+    peak: float | None
+    crest_factor: float | None
+    kurtosis: float | None
+    dominant_frequency: float | None
+    spectral_energy: float | None
+    anomaly_score: float | None
+    anomaly_flag: bool | None
+
+
+class AlertResponse(BaseModel):
+    bearing_name: str
+    severity: Literal["WARNING", "CRITICAL"]
+    started_at: datetime
+    ended_at: datetime | None
+
+
+class BearingResponse(BaseModel):
+    id: int
+    name: str
+    experiment: str | None
+    channel: str | None
+    channel_index: int | None
+    axis: str | None
+    measurement_count: int
+    latest_timestamp: datetime | None
+    anomaly_score: float | None
+    anomaly_flag: bool | None
+    health_score: float | None
+    health_state: Literal["NORMAL", "DEGRADING", "CRITICAL"] | None
+    trend: Literal["STABLE", "DEGRADING", "RAPIDLY_DEGRADING"] | None
+    active_alert_severity: Literal["WARNING", "CRITICAL"] | None
+    recommendation: str | None
 
 
 class PredictionRequest(BaseModel):
-    bearing_id: int | None = None
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    bearing_id: Annotated[int, Field(gt=0)] | None = None
     timestamp: datetime | None = None
 
     rms: float = Field(ge=0)
@@ -40,15 +109,19 @@ class PredictionRequest(BaseModel):
 class PredictionResponse(BaseModel):
     anomaly_score: float
     anomaly_flag: bool
-    status: str
+    status: Literal["NORMAL", "ANOMALOUS"]
 
 
 @lru_cache
 def get_inference_pipeline():
-    return load_inference_pipeline()
+    try:
+        return load_inference_pipeline()
+    except (MlflowException, RuntimeError, OSError, StopIteration, KeyError) as exc:
+        logger.warning("Unable to load the serving model", exc_info=exc)
+        raise HTTPException(status_code=503, detail="Serving model unavailable.") from exc
 
 
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse)
 def health():
     return {
         "status": "ok",
@@ -56,8 +129,8 @@ def health():
     }
 
 
-@app.get("/measurements")
-def get_measurements(bearing_id: int = PRIMARY_BEARING.id):
+@app.get("/measurements", response_model=list[MeasurementResponse])
+def get_measurements(bearing_id: BearingQuery = PRIMARY_BEARING.id):
     query = """
         SELECT
             timestamp,
@@ -87,22 +160,22 @@ def get_measurements(bearing_id: int = PRIMARY_BEARING.id):
             rows = cursor.fetchall()
 
     measurements = [
-        dict(zip(columns, row))
+        dict(zip(columns, row, strict=True))
         for row in rows
     ]
 
     return measurements
 
 
-@app.get("/alerts")
-def get_alerts(bearing_id: int = PRIMARY_BEARING.id):
+@app.get("/alerts", response_model=list[AlertResponse])
+def get_alerts(bearing_id: BearingQuery = PRIMARY_BEARING.id):
     try:
         return list_recent_alerts(bearing_id)
     except UndefinedTable as exc:
         raise HTTPException(status_code=503, detail="Apply the alerts database migration.") from exc
 
 
-@app.get("/bearings")
+@app.get("/bearings", response_model=list[BearingResponse])
 def get_bearings():
     with get_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute("SELECT id, name, experiment, channel FROM bearings ORDER BY id")

@@ -12,16 +12,23 @@ from fastapi.testclient import TestClient
 from streamlit.testing.v1 import AppTest
 
 from machineguard.api.main import app
-from machineguard.data.prepare_fleet import extract_fleet_features, score_features, store_bearing_measurements
+from machineguard.data.prepare_fleet import (
+    extract_fleet_features,
+    score_features,
+    store_bearing_measurements,
+)
 from machineguard.features.extraction import extract_snapshot_features
 from machineguard.models.health import classify_health_state, compute_health_score
 from machineguard.models.smoothing import smooth_health_scores
 from machineguard.models.train import ML_FEATURES, fit_isolation_forest
 from machineguard.services.alerts import detect_alert_episodes
 from machineguard.services.fleet import (
-    BEARINGS, PRIMARY_BEARING, add_health_indicators, bearing_alert_states, summarize_fleet,
+    BEARINGS,
+    PRIMARY_BEARING,
+    add_health_indicators,
+    bearing_alert_states,
+    summarize_fleet,
 )
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -95,13 +102,15 @@ def test_summary_is_deterministic_and_orders_by_operational_urgency():
 def test_api_keeps_measurement_response_shape_and_filters_history_and_alerts():
     connection = MagicMock()
     cursor = connection.__enter__.return_value.cursor.return_value.__enter__.return_value
-    cursor.description = [SimpleNamespace(name="anomaly_score")]
-    cursor.fetchall.return_value = [(-0.2,)]
+    measurement = {"timestamp": "2003-11-17T00:00:00", "anomaly_score": -0.2,
+                   "anomaly_flag": True, **dict.fromkeys(ML_FEATURES)}
+    cursor.description = [SimpleNamespace(name=column) for column in measurement]
+    cursor.fetchall.return_value = [tuple(measurement.values())]
     with patch("machineguard.api.main.get_connection", return_value=connection), patch(
         "machineguard.api.main.list_recent_alerts", return_value=[]
     ) as alert_lookup:
         client = TestClient(app)
-        assert client.get("/measurements").json() == [{"anomaly_score": -0.2}]
+        assert client.get("/measurements").json() == [measurement]
         assert cursor.execute.call_args.args[1] == (1,)
         assert client.get("/measurements?bearing_id=4").status_code == 200
         query, parameters = cursor.execute.call_args.args

@@ -11,7 +11,6 @@ from machineguard.models.explain import (
 )
 from machineguard.models.train import ML_FEATURES
 
-
 FEATURE_CSV = Path(__file__).resolve().parents[1] / "data/processed/ims_set1_bearing4_x_features.csv"
 
 

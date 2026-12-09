@@ -2,7 +2,6 @@ from dataclasses import dataclass, replace
 
 import pandas as pd
 
-
 PLAYBACK_INTERVALS = {1: 2.0, 5: 0.4, 20: 0.1}
 
 

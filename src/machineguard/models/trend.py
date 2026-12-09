@@ -3,7 +3,6 @@ from math import isfinite
 import numpy as np
 import pandas as pd
 
-
 TREND_WINDOW = pd.Timedelta(hours=24)
 TREND_HALF_WINDOW = TREND_WINDOW / 2
 HOURS_PER_DAY = 24

@@ -3,8 +3,10 @@ from html import escape
 import altair as alt
 import pandas as pd
 
-from machineguard.models.health import CRITICAL_MAX_HEALTH_SCORE, NORMAL_MIN_HEALTH_SCORE
-
+from machineguard.models.health import (
+    CRITICAL_MAX_HEALTH_SCORE,
+    NORMAL_MIN_HEALTH_SCORE,
+)
 
 DASHBOARD_STYLES = """
 <style>

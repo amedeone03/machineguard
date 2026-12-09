@@ -2,7 +2,6 @@ import argparse
 import hashlib
 import io
 import json
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -29,8 +28,12 @@ from machineguard.evaluation.predictive_metrics import (
     compute_lead_time,
     find_episode_confirmations,
 )
-from machineguard.models.train import HEALTHY_THRESHOLD_PERCENTILE, HEALTHY_TRAIN_END, ML_FEATURES
-
+from machineguard.models.train import (
+    HEALTHY_THRESHOLD_PERCENTILE,
+    HEALTHY_TRAIN_END,
+    ML_FEATURES,
+)
+from machineguard.settings import benchmark_tracking_uri
 
 EXPERIMENT_NAME = "machineguard-anomaly-benchmark"
 DEFAULT_CSV = Path("data/processed/ims_set1_bearing4_x_features.csv")
@@ -142,7 +145,7 @@ def main(argv=None):
     experiment_id = None
     benchmark_id = uuid4().hex
     if not args.no_mlflow:
-        mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5001"))
+        mlflow.set_tracking_uri(benchmark_tracking_uri())
         experiment_id = mlflow.set_experiment(EXPERIMENT_NAME).experiment_id
 
     results = []

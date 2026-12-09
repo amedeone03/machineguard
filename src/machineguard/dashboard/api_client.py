@@ -1,12 +1,8 @@
-import os
-
 import httpx
 
+from machineguard.settings import dashboard_api_url
 
-API_BASE_URL = os.getenv(
-    "MACHINEGUARD_API_URL",
-    "http://machineguard-api-alb-352184873.eu-north-1.elb.amazonaws.com",
-)
+API_BASE_URL = dashboard_api_url()
 
 
 def check_api_health():

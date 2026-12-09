@@ -1,6 +1,6 @@
 import numpy as np
-
 from scipy.stats import kurtosis
+
 
 def compute_rms(signal):
     return np.sqrt(np.mean(signal**2))

@@ -8,11 +8,15 @@ import pandas as pd
 import pytest
 from sklearn.preprocessing import StandardScaler
 
-from machineguard.benchmark.models import make_candidates, score_healthy_training, score_unseen
+from machineguard.benchmark.models import (
+    make_candidates,
+    score_healthy_training,
+    score_unseen,
+)
 from machineguard.benchmark.run import benchmark_models, evaluate_flags, main
 from machineguard.models.train import (
-    HEALTHY_TRAIN_END,
     HEALTHY_THRESHOLD_PERCENTILE,
+    HEALTHY_TRAIN_END,
     ML_FEATURES,
     train_isolation_forest,
 )

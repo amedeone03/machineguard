@@ -1,6 +1,5 @@
 import pandas as pd
 
-
 CONSECUTIVE_READINGS = 3
 MAX_MEASUREMENT_GAP = pd.Timedelta(minutes=20)
 WARNING_STATES = frozenset({"DEGRADING", "CRITICAL"})

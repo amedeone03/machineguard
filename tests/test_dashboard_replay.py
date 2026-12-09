@@ -12,7 +12,6 @@ from machineguard.dashboard.data import load_measurements
 from machineguard.dashboard.replay import ReplayState, visible_measurements
 from machineguard.models.health import DEGRADED_REFERENCE_SCORE, HEALTHY_REFERENCE_SCORE
 
-
 DASHBOARD = Path(__file__).resolve().parents[1] / "src/machineguard/dashboard/app.py"
 
 
@@ -33,7 +32,7 @@ def historical_rows():
             "dominant_frequency": 987.30,
             "spectral_energy": 1_100_000,
         }
-        for i, (timestamp, score) in enumerate(zip(timestamps, scores))
+        for i, (timestamp, score) in enumerate(zip(timestamps, scores, strict=True))
     ]
 
 
@@ -136,7 +135,7 @@ def test_snapshot_analytics_match_fresh_prefix_calculations():
 def test_replay_controls_ignore_historical_date_filter_and_only_read_from_api():
     rows = historical_rows()
     timestamps = pd.date_range("2003-11-17 23:00", periods=len(rows), freq="10min")
-    for row, timestamp in zip(rows, timestamps):
+    for row, timestamp in zip(rows, timestamps, strict=True):
         row["timestamp"] = timestamp.isoformat()
     with patch("httpx.get", side_effect=lambda url, **_: api_response(url, rows)) as get, patch(
         "httpx.post"

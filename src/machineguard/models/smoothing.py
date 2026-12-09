@@ -1,6 +1,5 @@
 import pandas as pd
 
-
 HEALTH_SMOOTHING_WINDOW = "45min"
 
 

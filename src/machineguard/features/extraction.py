@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from machineguard.features.time_domain import extract_time_features
 from machineguard.features.frequency_domain import (
     compute_dominant_frequency,
     compute_spectral_energy,
 )
+from machineguard.features.time_domain import extract_time_features
 
 
 def extract_snapshot_features(

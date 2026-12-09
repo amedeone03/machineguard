@@ -1,28 +1,10 @@
-import os
+from dataclasses import asdict
 
 import psycopg
 
+from machineguard.settings import database_settings
+
 
 def get_connection():
-    return psycopg.connect(
-        dbname=os.getenv(
-            "DB_NAME",
-            "machineguard",
-        ),
-        user=os.getenv(
-            "DB_USER",
-            None,
-        ),
-        password=os.getenv(
-            "DB_PASSWORD",
-            None,
-        ),
-        host=os.getenv(
-            "DB_HOST",
-            None,
-        ),
-        port=os.getenv(
-            "DB_PORT",
-            "5432",
-        ),
-    )
+    """Return a connection for use in a committing, closing context manager."""
+    return psycopg.connect(**asdict(database_settings()), connect_timeout=5, autocommit=False)

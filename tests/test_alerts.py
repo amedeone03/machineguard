@@ -75,7 +75,8 @@ def test_replay_prefix_excludes_future_alerts_and_future_closures():
 
 
 def test_alert_endpoint_reads_persisted_alerts_for_the_requested_bearing():
-    alerts = [{"bearing_name": "Bearing 4", "severity": "WARNING", "ended_at": None}]
+    alerts = [{"bearing_name": "Bearing 4", "severity": "WARNING",
+               "started_at": "2003-11-17T00:20:00", "ended_at": None}]
     with patch("machineguard.api.main.list_recent_alerts", return_value=alerts) as read:
         response = TestClient(app).get("/alerts?bearing_id=7")
     assert response.status_code == 200

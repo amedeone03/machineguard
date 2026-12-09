@@ -6,12 +6,12 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-from machineguard.dashboard.data import load_fleet, load_measurements
 from machineguard.dashboard.api_client import (
     API_BASE_URL,
     check_api_health,
     predict_anomaly,
 )
+from machineguard.dashboard.data import load_fleet, load_measurements
 from machineguard.dashboard.presentation import (
     DASHBOARD_STYLES,
     HEALTH_TONES,
@@ -32,11 +32,13 @@ from machineguard.models.explain import (
     load_healthy_feature_baseline,
     rank_degradation_drivers,
 )
-from machineguard.models.health import CRITICAL_MAX_HEALTH_SCORE, NORMAL_MIN_HEALTH_SCORE
+from machineguard.models.health import (
+    CRITICAL_MAX_HEALTH_SCORE,
+    NORMAL_MIN_HEALTH_SCORE,
+)
 from machineguard.services.alerts import detect_alert_episodes
 from machineguard.services.fleet import PRIMARY_BEARING, bearing_alert_states
 from machineguard.services.maintenance import recommend_maintenance
-
 
 ANOMALY_THRESHOLD = -0.06108184766069839
 FEATURE_LABELS = {
@@ -463,7 +465,7 @@ def render_diagnostics(filtered_measurements):
         anomalous_points = (
             alt.Chart(
                 anomaly_data[
-                    anomaly_data["anomaly_flag"] == True
+                    anomaly_data["anomaly_flag"].eq(True)
                 ]
             )
             .mark_circle(

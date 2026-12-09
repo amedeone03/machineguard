@@ -4,15 +4,26 @@ __pycache__/
 
 # Virtual environment
 .venv/
+.env
+.env.*
+!.env.example
 
 # Python package metadata
 *.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
 
 # Jupyter
 .ipynb_checkpoints/
 
 # macOS
 .DS_Store
+.idea/
+.vscode/
+*.swp
+.streamlit/secrets.toml
 
 # Raw datasets
 data/raw/*
@@ -20,5 +31,8 @@ data/raw/*
 
 # MLflow local tracking
 mlflow.db
+mlflow.db-*
 mlruns/
 mlartifacts/
+benchmark-results*.json
+benchmark-results*.csv

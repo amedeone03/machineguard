@@ -1,7 +1,6 @@
 from collections.abc import Mapping, Sequence
 from math import isfinite
 
-
 BASE_ACTIONS = {
     "NORMAL": ("CONTINUE MONITORING", "low"),
     "DEGRADING": ("SCHEDULE INSPECTION", "medium"),

@@ -1,3 +1,5 @@
+import pandas as pd
+
 from machineguard.database.connection import get_connection
 
 
@@ -53,8 +55,6 @@ def insert_measurement(
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(query, values)
-
-import pandas as pd
 
 
 def ingest_feature_csv(

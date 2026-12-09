@@ -3,7 +3,6 @@ from sklearn.svm import OneClassSVM
 
 from machineguard.models.train import make_isolation_forest
 
-
 LOF_NEIGHBORS = 20
 
 

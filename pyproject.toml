@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "machineguard"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Predictive maintenance and MLOps platform using the NASA IMS bearing dataset"
 requires-python = ">=3.10"
 dependencies = [
@@ -21,7 +21,11 @@ dependencies = [
     "streamlit",
     "altair",
     "boto3",
+    "joblib",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff==0.17.6", "pyarrow"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -29,5 +33,15 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.dynamic]
+version = {attr = "machineguard.__version__"}
+
 [tool.setuptools.package-data]
 "machineguard.models" = ["healthy_feature_baseline.json"]
+
+[tool.ruff]
+target-version = "py310"
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

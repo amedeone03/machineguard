@@ -6,6 +6,13 @@ __pycache__/
 *.py[cod]
 
 .pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.env
+.env.*
+.streamlit/secrets.toml
 .ipynb_checkpoints/
 
 data/
@@ -15,5 +22,8 @@ tests/
 mlruns/
 mlartifacts/
 mlflow.db
+mlflow.db-*
+benchmark-results*.json
+benchmark-results*.csv
 
 .DS_Store

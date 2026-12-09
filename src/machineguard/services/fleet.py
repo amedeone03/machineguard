@@ -5,7 +5,11 @@ import pandas as pd
 from machineguard.models.health import classify_health_state, compute_health_score
 from machineguard.models.rul import estimate_rul
 from machineguard.models.smoothing import smooth_health_scores
-from machineguard.models.trend import HOURS_PER_DAY, classify_health_trend, estimate_health_trend
+from machineguard.models.trend import (
+    HOURS_PER_DAY,
+    classify_health_trend,
+    estimate_health_trend,
+)
 from machineguard.services.maintenance import recommend_maintenance
 
 
