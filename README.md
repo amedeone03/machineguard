@@ -1,26 +1,42 @@
 # MachineGuard
 
-MachineGuard is a predictive-maintenance platform for vibration monitoring.
-It turns NASA IMS Set 1 recordings into per-bearing anomaly signals and brings
-health, alerts, and maintenance decision support into a Streamlit fleet dashboard.
-The full stack runs locally without AWS.
+MachineGuard is a predictive-maintenance platform that turns NASA IMS Set 1
+vibration recordings into per-bearing anomaly signals for fleet monitoring.
+FastAPI, PostgreSQL, and MLflow support a Streamlit dashboard for health, alerts,
+and maintenance recommendations. The full stack runs locally without AWS.
+
+![Python](https://img.shields.io/badge/Python-34495e?style=flat-square&logo=python&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-34495e?style=flat-square&logo=scikitlearn&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-34495e?style=flat-square&logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-34495e?style=flat-square&logo=postgresql&logoColor=white)
+![MLflow](https://img.shields.io/badge/MLflow-34495e?style=flat-square&logo=mlflow&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-34495e?style=flat-square&logo=streamlit&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-34495e?style=flat-square&logo=docker&logoColor=white)
+![GitHub Actions CI](https://img.shields.io/github/actions/workflow/status/amedeone03/machineguard/tests.yml?branch=main&style=flat-square&label=CI&logo=githubactions&logoColor=white)
+![MIT License](https://img.shields.io/badge/License-MIT-34495e?style=flat-square)
 
 ![MachineGuard fleet monitoring dashboard](docs/machineguard-demo.gif)
 
-> MachineGuard 2.0.0 fleet view with multi-bearing monitoring, calibrated Bearing 4 health, alerts, recommendations, and causal replay.
+> MachineGuard 2.0.0 fleet view with calibrated Bearing 4 health, alerts, recommendations, and causal replay.
 
 ## Key results
 
-- **Four real bearings and 8,624 feature observations.** The pipeline processed
-  2,156 measurements per bearing and 176.6 million raw vibration samples across
-  the four X-axis channels.
-- **205.12 hours of sustained warning lead and 156.40 hours of sustained
-  critical lead** on Bearing 4, measured to the final recorded measurement.
-- **400 to 94 adjacent health-state changes** after trailing-median smoothing
-  on Bearing 4.
-- **Three anomaly detectors benchmarked.** Isolation Forest remains the serving model.
+| Metric | Result |
+| --- | ---: |
+| NASA IMS Set 1 bearings monitored | 4 |
+| Feature observations | 8,624 (2,156 per bearing) |
+| Raw vibration samples across four X-axis channels | 176.6 million |
+| Bearing 4 sustained warning lead | 205.12 h |
+| Bearing 4 sustained critical lead | 156.40 h |
+| Bearing 4 adjacent health-state changes after trailing-median smoothing | 400 → 94 |
+| Anomaly detectors benchmarked | 3 |
+
+Lead times are measured to the final recorded measurement. Isolation Forest
+remains the serving model.
 
 ## Architecture
+
+Shared analytics power the API, fleet dashboard, and alert sync.
 
 ```mermaid
 flowchart LR
@@ -37,35 +53,40 @@ flowchart LR
     Domain -.-> UI
     Domain -.-> Sync["Alert sync"]
     DB <--> Sync
+    Actions["GitHub Actions"] --> CI["Lint and tests"]
+    Actions --> AWS["Manual AWS deployment"]
 ```
 
 [Architecture details and API routes](docs/architecture.md)
 
 ## Tech stack
 
-- **ML and data** — Python, NumPy, pandas, SciPy, scikit-learn, MLflow
-- **Backend** — FastAPI, PostgreSQL
-- **Frontend** — Streamlit, Altair
-- **Infrastructure** — Docker, GitHub Actions. The prior AWS deployment used
-  ECS, ECR, RDS, and S3. [Deployment status](docs/deployment.md#aws-deployment)
+| Layer | Technologies |
+| --- | --- |
+| ML & data | Python · NumPy · pandas · SciPy · scikit-learn |
+| Backend & storage | FastAPI · PostgreSQL · MLflow |
+| Frontend | Streamlit · Altair |
+| Infrastructure | Docker · GitHub Actions |
+| Prior AWS deployment | ECS · ECR · RDS · S3 · [Deployment status](docs/deployment.md#aws-deployment) |
 
 ## Core capabilities
 
 - **Fleet monitoring** with per-bearing anomaly scores and warning alerts.
-- **Calibrated Bearing 4 analytics** covering health state, degradation trend,
-  feature explanations, and experimental remaining useful life (RUL).
-- **Maintenance decision support** with recommendations and persistent alerts.
-- **Causal replay and model benchmarking** for reviewing historical behavior.
+- **Calibrated Bearing 4 health** with temporal smoothing, health states, and degradation trends.
+- **Feature explanations** based on deviations from the healthy baseline.
+- **Experimental remaining useful life (RUL)** estimates for Bearing 4.
+- **Maintenance recommendations** and persistent operational alerts.
+- **Causal replay** and offline model benchmarking with MLflow.
 
 ## Documentation
 
 | Guide | Covers |
 | --- | --- |
-| [Architecture](docs/architecture.md) | Data flow, storage, inference, and API routes |
-| [Health and evaluation](docs/health-and-evaluation.md) | Calibration, state boundaries, trend, and historical warning metrics |
+| [Architecture](docs/architecture.md) | Data flow, services, and API routes |
+| [Health and evaluation](docs/health-and-evaluation.md) | Calibration, smoothing, trend, and historical metrics |
 | [Model benchmarking](docs/model-benchmarking.md) | Isolation Forest, One-Class SVM, and Local Outlier Factor |
 | [Alerts and replay](docs/alerts-and-replay.md) | Persistence, escalation, recovery, and causal playback |
-| [Fleet monitoring](docs/fleet-monitoring.md) | Bearing IDs, channel mapping, calibration scope, and sorting |
+| [Fleet monitoring](docs/fleet-monitoring.md) | Bearing and channel mapping, calibration scope, and sorting |
 | [Experimental RUL](docs/experimental-rul.md) | Forecast method, coverage, error, and limitations |
 | [Deployment](docs/deployment.md) | Local setup, full-fleet import, CI, and prior AWS architecture |
 
@@ -73,7 +94,9 @@ flowchart LR
 
 ## Quick start
 
-From the repository root with Python 3.14 and Docker running:
+Use Python 3.14 and run the commands from the repository root with Docker running.
+
+**Install and start local services**
 
 ```bash
 python3.14 -m venv .venv
@@ -86,14 +109,18 @@ set +a
 touch mlflow.db
 mkdir -p mlartifacts
 docker compose up -d --wait postgres mlflow
+```
 
-# Run training on a fresh MLflow store.
+**Prepare Bearing 4 and start the API**
+
+```bash
+# Train only on a fresh MLflow store.
 python -m machineguard.models.train
 python -m machineguard.data.prepare_fleet --bearing-id 1
 python -m uvicorn machineguard.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal at the repository root:
+**Start the dashboard in a second terminal**
 
 ```bash
 source .venv/bin/activate
@@ -109,10 +136,11 @@ existing databases, and running the application in Compose.
 
 ```bash
 ruff check .
-python -m pytest
+MACHINEGUARD_TEST_DATABASE_URL=postgresql://machineguard:machineguard@127.0.0.1:5433/machineguard \
+  python -m pytest
 ```
 
-GitHub Actions runs lint and tests with PostgreSQL.
+GitHub Actions runs linting and tests on pushes and pull requests.
 [Run the PostgreSQL integration test locally](docs/deployment.md#testing-and-ci).
 
 ## Limitations
