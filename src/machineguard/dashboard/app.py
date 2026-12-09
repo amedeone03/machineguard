@@ -1,11 +1,14 @@
+from dataclasses import asdict
 from time import monotonic
 
 import altair as alt
+import httpx
 import pandas as pd
 import streamlit as st
 
 from machineguard.dashboard.data import load_measurements
 from machineguard.dashboard.api_client import (
+    API_BASE_URL,
     check_api_health,
     predict_anomaly,
 )
@@ -30,6 +33,7 @@ from machineguard.models.explain import (
     rank_degradation_drivers,
 )
 from machineguard.models.health import CRITICAL_MAX_HEALTH_SCORE, NORMAL_MIN_HEALTH_SCORE
+from machineguard.services.alerts import detect_alert_episodes
 from machineguard.services.maintenance import recommend_maintenance
 
 
@@ -461,6 +465,27 @@ def render_diagnostics(filtered_measurements):
 
 
 
+def render_recent_alerts(alerts):
+    st.subheader("Recent alerts")
+    if not alerts:
+        st.caption("No alerts have been confirmed.")
+        return
+
+    records = []
+    for alert in alerts:
+        severity = alert["severity"]
+        condition = "a sustained critical condition" if severity == "CRITICAL" else "sustained degradation"
+        end = alert["ended_at"]
+        records.append({
+            "Severity": severity,
+            "Started": pd.Timestamp(alert["started_at"]).strftime("%Y-%m-%d %H:%M:%S"),
+            "Status": "CLOSED" if end is not None else "OPEN",
+            "Ended": pd.Timestamp(end).strftime("%Y-%m-%d %H:%M:%S") if end is not None else "—",
+            "Message": f"{alert['bearing_name']} entered {condition}.",
+        })
+    st.dataframe(records, hide_index=True, width="stretch", height="auto")
+
+
 def render_recent_measurements(filtered_measurements):
     # ---------------------------------------------------------
     # Recent measurements
@@ -569,6 +594,11 @@ def render_replay(measurements):
         with overview.container():
             render_overview(visible, visible, replay_time=timestamp)
         with detail.container():
+            states = visible.set_index("timestamp")["smoothed_health_state"]
+            alerts = detect_alert_episodes(states)
+            render_recent_alerts([
+                {"bearing_name": "Bearing 4", **asdict(alert)} for alert in reversed(alerts[-10:])
+            ])
             with st.expander("Signal diagnostics"):
                 render_diagnostics(visible)
             render_recent_measurements(visible)
@@ -623,6 +653,13 @@ else:
         filtered_measurements = measurements
 
     render_overview(measurements, filtered_measurements)
+    try:
+        response = httpx.get(f"{API_BASE_URL}/alerts", timeout=10.0)
+        response.raise_for_status()
+        render_recent_alerts(response.json())
+    except httpx.HTTPError:
+        st.subheader("Recent alerts")
+        st.info("Saved alerts are unavailable. Check the local API and alert migration.")
     with st.expander("Signal diagnostics"):
         render_diagnostics(filtered_measurements)
     with st.expander("Live prediction"):

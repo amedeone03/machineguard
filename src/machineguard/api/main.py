@@ -2,9 +2,11 @@ from datetime import datetime
 from functools import lru_cache
 
 from fastapi import FastAPI, HTTPException
+from psycopg.errors import UndefinedTable
 from pydantic import BaseModel, Field
 
 from machineguard.database.connection import get_connection
+from machineguard.database.alerts import list_recent_alerts
 from machineguard.data.ingestion import (
     update_measurement_prediction,
 )
@@ -87,6 +89,14 @@ def get_measurements():
     ]
 
     return measurements
+
+
+@app.get("/alerts")
+def get_alerts(bearing_id: int = 1):
+    try:
+        return list_recent_alerts(bearing_id)
+    except UndefinedTable as exc:
+        raise HTTPException(status_code=503, detail="Apply the alerts database migration.") from exc
 
 
 @app.post(

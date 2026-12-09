@@ -13,6 +13,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
       - ./src/machineguard/database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - ./src/machineguard/database/alerts.sql:/docker-entrypoint-initdb.d/z_alerts.sql
 
 
   mlflow:

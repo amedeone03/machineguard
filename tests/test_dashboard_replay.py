@@ -39,7 +39,8 @@ def historical_rows():
 
 def api_response(url, rows):
     response = Mock()
-    response.json.return_value = rows if url.endswith("/measurements") else {"status": "ok"}
+    payloads = {"measurements": rows, "alerts": [], "health": {"status": "ok"}}
+    response.json.return_value = payloads[url.rsplit("/", 1)[-1]]
     return response
 
 
@@ -134,6 +135,9 @@ def test_snapshot_analytics_match_fresh_prefix_calculations():
 
 def test_replay_controls_ignore_historical_date_filter_and_only_read_from_api():
     rows = historical_rows()
+    timestamps = pd.date_range("2003-11-17 23:00", periods=len(rows), freq="10min")
+    for row, timestamp in zip(rows, timestamps):
+        row["timestamp"] = timestamp.isoformat()
     with patch("httpx.get", side_effect=lambda url, **_: api_response(url, rows)) as get, patch(
         "httpx.post"
     ) as post:
@@ -146,6 +150,7 @@ def test_replay_controls_ignore_historical_date_filter_and_only_read_from_api():
         assert not any(button.label == "Predict bearing condition" for button in app.button)
         assert "Replay progress 1 / 9" in app.get("progress")[0].proto.text
         assert len(app.dataframe[-1].value) == 1
+        assert any(caption.value == "No alerts have been confirmed." for caption in app.caption)
         assert_chart_timestamps(app, {pd.Timestamp(rows[0]["timestamp"])})
 
         next(button for button in app.button if button.label == "Start / Resume").click().run()
@@ -163,8 +168,12 @@ def test_replay_controls_ignore_historical_date_filter_and_only_read_from_api():
         next(button for button in app.button if button.label == "Jump").click().run()
         assert "Replay progress 9 / 9" in app.get("progress")[0].proto.text
         assert any(caption.value == "Replay complete" for caption in app.caption)
+        alerts = next(table.value for table in app.dataframe if "Severity" in table.value.columns)
+        assert alerts["Severity"].tolist() == ["WARNING"]
+        assert alerts["Started"].tolist() == ["2003-11-17 23:20:00"]
         next(button for button in app.button if button.label == "Reset").click().run()
         assert "Replay progress 1 / 9" in app.get("progress")[0].proto.text
+        assert any(caption.value == "No alerts have been confirmed." for caption in app.caption)
         assert not app.exception
         assert get.call_count == 1
         assert get.call_args.args[0].endswith("/measurements")

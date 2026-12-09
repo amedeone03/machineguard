@@ -605,6 +605,41 @@ including charts, feature deviations, and recommendations. Historical date
 filters and the live prediction form are inactive in replay. The simulation
 uses the saved measurements and makes no database writes.
 
+### Operational alerts
+
+Alerts use the smoothed health state and the evaluation's persistence rule.
+The third consecutive `DEGRADING` or `CRITICAL` reading confirms `WARNING`.
+Three `CRITICAL` readings confirm `CRITICAL` directly or close an active warning
+and start its escalation at the same timestamp. Further abnormal readings
+keep the active alert open at its highest confirmed severity. Three consecutive
+`NORMAL` readings close it. Missing states and gaps over 20 minutes break a
+pending streak. An open alert stays open until observed recovery or escalation.
+
+On an existing local database, apply the additive migration once. Fresh Compose
+databases apply it during initialization. Then sync after scoring measurements
+using the local database environment from [Running locally](#running-locally).
+
+```bash
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U machineguard -d machineguard \
+  < src/machineguard/database/alerts.sql
+python -m machineguard.database.alerts --bearing-id 1
+```
+
+The sync reads scored history and saves confirmations and closures in PostgreSQL.
+The bearing and confirmation timestamp form the unique key. Rerunning the
+command can close an existing alert without adding a duplicate. Run it explicitly
+after new scores arrive. The command assumes scored history stays in place and
+preserves saved events across rescoring. The historical dashboard reads the ten
+latest saved alerts. Replay derives its own alerts from the visible prefix, so
+future confirmations and closures only appear when the cursor reaches them.
+
+The demo bearing produced nine warnings, one critical alert, and one escalation.
+The first warning confirmed on 2003-10-22 at 12:39:13 during the assumed-healthy
+period. The first critical alert confirmed on 2003-11-19 at 11:16:07 and stayed
+open through the final recorded measurement. Alerts are displayed locally.
+Acknowledgement and external delivery, such as optional AWS SNS or email, are
+future work.
+
 ---
 
 ## MLflow
