@@ -5,10 +5,9 @@ turns NASA IMS Set 1 recordings into per-bearing anomaly signals and presents
 health, alerts, and maintenance decision support in a Streamlit fleet dashboard
 backed by FastAPI, PostgreSQL, and MLflow. The full stack runs locally without AWS.
 
-![MachineGuard demo showing an earlier single-bearing dashboard](docs/machineguard-demo.gif)
+![MachineGuard fleet monitoring dashboard](docs/machineguard-demo.gif)
 
-The recording shows an earlier single-bearing dashboard. The current version
-opens with a fleet view and supports bearing selection. [Run it locally](#local-setup).
+> MachineGuard 2.0.0 fleet view with multi-bearing monitoring, calibrated Bearing 4 health, alerts, recommendations, and causal replay.
 
 ## Key results
 
