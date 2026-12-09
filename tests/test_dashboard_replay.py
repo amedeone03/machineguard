@@ -45,14 +45,22 @@ def api_response(url, rows):
 
 def assert_chart_timestamps(app, expected):
     charts = app.get("vega_lite_chart")
-    assert len(charts) == 2
+    timeline_count = 0
+    replay_cursors = []
     for chart in charts:
         timestamps = set()
         for dataset in chart.proto.datasets:
             table = pa.ipc.open_stream(dataset.data.data).read_all()
             if "timestamp" in table.column_names:
-                timestamps.update(pd.to_datetime(table["timestamp"].to_pylist()))
-        assert timestamps == expected
+                values = pd.to_datetime(table["timestamp"].to_pylist())
+                timestamps.update(values)
+                if table.column_names == ["timestamp"]:
+                    replay_cursors.extend(values)
+        if timestamps:
+            timeline_count += 1
+            assert timestamps == expected
+    assert timeline_count == 3
+    assert replay_cursors == [max(expected)]
 
 
 def test_initial_state_starts_on_first_observation_and_advances_one_at_a_time():

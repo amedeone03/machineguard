@@ -9,6 +9,16 @@ from machineguard.dashboard.api_client import (
     check_api_health,
     predict_anomaly,
 )
+from machineguard.dashboard.presentation import (
+    DASHBOARD_STYLES,
+    HEALTH_TONES,
+    TREND_TONES,
+    action_html,
+    card_html,
+    driver_bars,
+    header_html,
+    health_trajectory,
+)
 from machineguard.dashboard.replay import (
     PLAYBACK_INTERVALS,
     ReplayState,
@@ -19,6 +29,7 @@ from machineguard.models.explain import (
     load_healthy_feature_baseline,
     rank_degradation_drivers,
 )
+from machineguard.models.health import CRITICAL_MAX_HEALTH_SCORE, NORMAL_MIN_HEALTH_SCORE
 from machineguard.services.maintenance import recommend_maintenance
 
 
@@ -41,24 +52,12 @@ st.set_page_config(
 )
 
 
-st.title("MachineGuard")
-st.subheader("Predictive Maintenance Dashboard")
-
-st.write(
-    "Monitoring bearing condition using NASA IMS vibration data."
-)
-
-
-# ---------------------------------------------------------
-# API status and live prediction
-# ---------------------------------------------------------
-
 replay_enabled = st.sidebar.toggle("Live Replay")
+st.html(DASHBOARD_STYLES)
+st.html(header_html(replay_enabled))
 
 
-if not replay_enabled:
-    st.subheader("Live prediction")
-
+def render_prediction():
     try:
         health = check_api_health()
 
@@ -161,10 +160,7 @@ if not replay_enabled:
             )
 
 
-    st.divider()
-
-
-def render_history(measurements, filtered_measurements):
+def render_overview(measurements, filtered_measurements, replay_time=None):
     # ---------------------------------------------------------
     # Current bearing health
     # Based on the latest visible measurement
@@ -181,55 +177,34 @@ def render_history(measurements, filtered_measurements):
     latest_rms = latest_measurement["rms"]
 
 
-    st.subheader("Current bearing health")
-
-    health_col1, health_col2, health_col3, health_col4 = st.columns(4)
-
-    health_col1.metric(
-        label="Latest smoothed health score",
-        value=(
-            f"{latest_smoothed_score:.1f} / 100"
-            if pd.notna(latest_smoothed_score)
-            else "N/A"
-        ),
+    st.subheader("Current machine condition")
+    score = f"{latest_smoothed_score:.1f} / 100" if pd.notna(latest_smoothed_score) else "N/A"
+    state = latest_smoothed_state if pd.notna(latest_smoothed_state) else "N/A"
+    trend = latest_trend.replace("_", " ") if pd.notna(latest_trend) else "N/A"
+    rate = (
+        f"{latest_health_change:+.1f} points / 24 h"
+        if pd.notna(latest_health_change) else "24-hour change unavailable"
     )
+    rul = f"{latest_rul:.1f} h" if latest_measurement["rul_available"] else "N/A"
 
-    health_col2.metric(
-        label="Current status",
-        value=latest_smoothed_state if pd.notna(latest_smoothed_state) else "N/A",
-    )
+    health_col, trend_col, rul_col = st.columns([1.2, 1, 1])
+    with health_col:
+        st.html(card_html(
+            "Smoothed health", score, badge=state, tone=HEALTH_TONES.get(state, "neutral")
+        ))
+    with trend_col:
+        st.html(card_html(
+            "Degradation trend", trend, detail=rate,
+            tone=TREND_TONES.get(latest_trend, "neutral"), trend=True,
+        ))
+    with rul_col:
+        st.html(card_html("Experimental RUL", rul, detail="Time to the critical health boundary"))
 
-    health_col3.metric(
-        label="Latest anomaly score",
-        value=f"{latest_score:.4f}" if pd.notna(latest_score) else "N/A",
-    )
-
-    health_col4.metric(
-        label="Latest RMS",
-        value=f"{latest_rms:.4f}",
-    )
-
-    trend_col, rate_col, rul_col = st.columns(3)
-
-    trend_col.metric(
-        label="Degradation trend",
-        value=latest_trend.replace("_", " ") if pd.notna(latest_trend) else "N/A",
-    )
-
-    rate_col.metric(
-        label="Health change per 24 h",
-        value=(
-            f"{latest_health_change:+.1f} points"
-            if pd.notna(latest_health_change)
-            else "N/A"
-        ),
-    )
-
-    rul_col.metric(
-        label="Experimental RUL",
-        value=f"{latest_rul:.1f} h" if latest_measurement["rul_available"] else "N/A",
-        help="Estimated time to the CRITICAL health boundary using this bearing's recent scores.",
-    )
+    raw_health = latest_measurement["health_score"]
+    raw_anomaly = f"{latest_score:.4f}" if pd.notna(latest_score) else "N/A"
+    rms = f"{latest_rms:.4f}" if pd.notna(latest_rms) else "N/A"
+    raw_score = f"{raw_health:.1f} / 100" if pd.notna(raw_health) else "N/A"
+    st.caption(f"Latest RMS {rms} · Raw anomaly score {raw_anomaly} · Raw health {raw_score}")
 
     deviations = compute_feature_deviations(latest_measurement, load_healthy_feature_baseline())
     top_deviations = rank_degradation_drivers(deviations)[:3]
@@ -245,28 +220,46 @@ def render_history(measurements, filtered_measurements):
             rul_hours=latest_rul if latest_measurement["rul_available"] else None,
             top_degradation_drivers=top_deviations,
         )
-        st.markdown(f"**{recommendation['action']}**")
-        st.caption(recommendation["reason"])
+        st.html(action_html(recommendation))
     else:
         st.info("A scored health state is required for a maintenance recommendation.")
 
-    st.subheader("Deviation from healthy baseline")
+    st.subheader("Health trajectory")
+    if filtered_measurements["smoothed_health_score"].notna().any():
+        st.altair_chart(health_trajectory(filtered_measurements, replay_time), width="stretch")
+        thresholds = (
+            f"Normal ≥ {NORMAL_MIN_HEALTH_SCORE:.2f} · "
+            f"Critical ≤ {CRITICAL_MAX_HEALTH_SCORE:.2f} · Degrading between the thresholds"
+        )
+        cursor_note = " · Dashed vertical line marks the replay cursor" if replay_time is not None else ""
+        st.caption(thresholds + cursor_note)
+    else:
+        st.info("No smoothed health scores are available in the selected period.")
+
+    st.subheader("Degradation drivers")
+    st.caption("Signed deviation from the healthy baseline")
 
     if top_deviations:
         deviation_table = pd.DataFrame(top_deviations)[
             ["feature", "value", "healthy_reference", "deviation"]
         ]
         deviation_table["feature"] = deviation_table["feature"].map(FEATURE_LABELS)
-        st.dataframe(
-            deviation_table,
-            hide_index=True,
-            column_config={
-                "feature": "Feature",
-                "value": st.column_config.NumberColumn("Latest value", format="%.5g"),
-                "healthy_reference": st.column_config.NumberColumn("Healthy median", format="%.5g"),
-                "deviation": st.column_config.NumberColumn("Scaled deviation", format="%+.2f"),
-            },
-        )
+        drivers_col, references_col = st.columns([1.35, 1], gap="medium")
+        with drivers_col:
+            st.altair_chart(driver_bars(deviation_table), width="stretch")
+        with references_col:
+            st.dataframe(
+                deviation_table,
+                hide_index=True,
+                width="stretch",
+                height=143,
+                column_config={
+                    "feature": "Feature",
+                    "value": st.column_config.NumberColumn("Latest value", format="%.5g"),
+                    "healthy_reference": st.column_config.NumberColumn("Healthy median", format="%.5g"),
+                    "deviation": st.column_config.NumberColumn("Scaled deviation", format="%+.2f"),
+                },
+            )
     else:
         st.info("No standardized feature deviations are available for the latest measurement.")
 
@@ -279,9 +272,7 @@ def render_history(measurements, filtered_measurements):
             )
 
 
-    st.divider()
-
-
+def render_diagnostics(filtered_measurements):
     # ---------------------------------------------------------
     # Selected period summary
     # ---------------------------------------------------------
@@ -460,10 +451,7 @@ def render_history(measurements, filtered_measurements):
             height=400
         )
 
-        st.altair_chart(
-            anomaly_chart,
-            use_container_width=True,
-        )
+        st.altair_chart(anomaly_chart, width="stretch")
 
         st.caption(
             f"Anomaly threshold: {ANOMALY_THRESHOLD:.4f}. "
@@ -471,6 +459,9 @@ def render_history(measurements, filtered_measurements):
         )
 
 
+
+
+def render_recent_measurements(filtered_measurements):
     # ---------------------------------------------------------
     # Recent measurements
     # ---------------------------------------------------------
@@ -490,7 +481,8 @@ def render_history(measurements, filtered_measurements):
 
     st.dataframe(
         recent_measurements,
-        use_container_width=True,
+        width="stretch",
+        height=300,
         column_order=health_columns + recent_measurements.columns.difference(
             health_columns, sort=False
         ).tolist(),
@@ -516,39 +508,47 @@ def render_history(measurements, filtered_measurements):
 
 
 def render_replay(measurements):
-    st.subheader("Live Replay")
-    st.caption("Simulated live stream from historical NASA IMS measurements.")
     st.sidebar.caption("Replay shows all observations through the current position.")
+    overview = st.empty()
+    with st.container(border=True):
+        st.subheader("Live Replay", anchor="live-replay")
+        st.caption("Simulated live stream from historical NASA IMS measurements.")
 
-    state = st.session_state.replay_state
-    speed = st.selectbox(
-        "Playback speed",
-        list(PLAYBACK_INTERVALS),
-        key="replay_speed",
-        format_func=lambda value: f"{value}x",
-    )
-    state = state.with_speed(speed, monotonic())
-    total = len(measurements)
-    start, pause, reset = st.columns(3)
-    if start.button("Start / Resume", disabled=state.running or state.cursor + 1 >= total):
-        st.session_state.replay_state = state.start(total, monotonic())
-        st.rerun()
-    if pause.button("Pause", disabled=not state.running):
-        st.session_state.replay_state = state.pause()
-        st.rerun()
-    if reset.button("Reset"):
-        st.session_state.replay_state = state.reset()
-        st.session_state.replay_target = 1
-        st.rerun()
-
-    with st.form("replay_jump"):
-        target = st.number_input(
-            "Jump to observation", min_value=1, max_value=total, key="replay_target"
+        state = st.session_state.replay_state
+        speed = st.selectbox(
+            "Playback speed",
+            list(PLAYBACK_INTERVALS),
+            key="replay_speed",
+            width=220,
+            format_func=lambda value: f"{value}x",
         )
-        if st.form_submit_button("Jump"):
-            st.session_state.replay_state = state.seek(target - 1, total)
+        state = state.with_speed(speed, monotonic())
+        total = len(measurements)
+        start, pause, reset = st.columns(3)
+        if start.button(
+            "Start / Resume", disabled=state.running or state.cursor + 1 >= total,
+            type="primary", width="stretch",
+        ):
+            st.session_state.replay_state = state.start(total, monotonic())
             st.rerun()
-    st.session_state.replay_state = state
+        if pause.button("Pause", disabled=not state.running, width="stretch"):
+            st.session_state.replay_state = state.pause()
+            st.rerun()
+        if reset.button("Reset", width="stretch"):
+            st.session_state.replay_state = state.reset()
+            st.session_state.replay_target = 1
+            st.rerun()
+
+        with st.form("replay_jump"):
+            target = st.number_input(
+                "Jump to observation", min_value=1, max_value=total, key="replay_target"
+            )
+            if st.form_submit_button("Jump"):
+                st.session_state.replay_state = state.seek(target - 1, total)
+                st.rerun()
+        st.session_state.replay_state = state
+        replay_status = st.empty()
+    detail = st.empty()
 
     @st.fragment(run_every=state.interval if state.running else None)
     def playback():
@@ -561,11 +561,17 @@ def render_replay(measurements):
         visible = visible_measurements(measurements, current)
         position = len(visible)
         timestamp = visible["timestamp"].iloc[-1]
-        st.progress(position / total, text=f"Replay progress {position:,} / {total:,}")
-        st.caption(f"Current replay time {timestamp:%Y-%m-%d %H:%M:%S}")
-        if position == total:
-            st.caption("Replay complete")
-        render_history(visible, visible)
+        with replay_status.container():
+            st.progress(position / total, text=f"Replay progress {position:,} / {total:,}")
+            st.caption(f"Current replay time {timestamp:%Y-%m-%d %H:%M:%S}")
+            if position == total:
+                st.caption("Replay complete")
+        with overview.container():
+            render_overview(visible, visible, replay_time=timestamp)
+        with detail.container():
+            with st.expander("Signal diagnostics"):
+                render_diagnostics(visible)
+            render_recent_measurements(visible)
 
     playback()
 
@@ -585,6 +591,8 @@ else:
     measurements = load_measurements()
     if measurements.empty:
         st.info("No historical measurements are available.")
+        with st.expander("Live prediction"):
+            render_prediction()
         st.stop()
 
     st.sidebar.header("Filters")
@@ -614,4 +622,9 @@ else:
     else:
         filtered_measurements = measurements
 
-    render_history(measurements, filtered_measurements)
+    render_overview(measurements, filtered_measurements)
+    with st.expander("Signal diagnostics"):
+        render_diagnostics(filtered_measurements)
+    with st.expander("Live prediction"):
+        render_prediction()
+    render_recent_measurements(filtered_measurements)

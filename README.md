@@ -77,7 +77,8 @@ This makes the project closer to a real MLOps workflow than a standalone noteboo
 
 ## Demo
 
-The demo above shows the deployed MachineGuard system running end-to-end on AWS.
+The demo above shows an earlier version of MachineGuard running end-to-end on
+AWS. The current [dashboard can be run locally](#running-locally).
 
 It includes:
 
