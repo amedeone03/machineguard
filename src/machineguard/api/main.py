@@ -3,6 +3,7 @@ from functools import lru_cache
 
 from fastapi import FastAPI, HTTPException
 from psycopg.errors import UndefinedTable
+from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 from machineguard.database.connection import get_connection
@@ -14,6 +15,7 @@ from machineguard.models.inference import (
     load_inference_pipeline,
     predict_anomaly,
 )
+from machineguard.services.fleet import BEARINGS, PRIMARY_BEARING, summarize_fleet
 
 
 app = FastAPI(
@@ -55,7 +57,7 @@ def health():
 
 
 @app.get("/measurements")
-def get_measurements():
+def get_measurements(bearing_id: int = PRIMARY_BEARING.id):
     query = """
         SELECT
             timestamp,
@@ -69,12 +71,13 @@ def get_measurements():
             anomaly_score,
             anomaly_flag
         FROM measurements
+        WHERE bearing_id = %s
         ORDER BY timestamp;
     """
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(query)
+            cursor.execute(query, (bearing_id,))
 
             columns = [
                 description.name
@@ -92,11 +95,37 @@ def get_measurements():
 
 
 @app.get("/alerts")
-def get_alerts(bearing_id: int = 1):
+def get_alerts(bearing_id: int = PRIMARY_BEARING.id):
     try:
         return list_recent_alerts(bearing_id)
     except UndefinedTable as exc:
         raise HTTPException(status_code=503, detail="Apply the alerts database migration.") from exc
+
+
+@app.get("/bearings")
+def get_bearings():
+    with get_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute("SELECT id, name, experiment, channel FROM bearings ORDER BY id")
+        assets = cursor.fetchall()
+        for asset in assets:
+            configured = BEARINGS.get(asset["id"])
+            asset["channel_index"] = configured.channel_index if configured else None
+            asset["axis"] = configured.axis if configured else None
+        cursor.execute(
+            """SELECT bearing_id, timestamp, anomaly_score, anomaly_flag
+               FROM measurements ORDER BY bearing_id, timestamp"""
+        )
+        measurements = cursor.fetchall()
+        cursor.execute("SELECT to_regclass('alerts') IS NOT NULL AS ready")
+        active_alerts = {}
+        if cursor.fetchone()["ready"]:
+            cursor.execute(
+                """SELECT DISTINCT ON (bearing_id) bearing_id, severity FROM alerts
+                   WHERE ended_at IS NULL
+                   ORDER BY bearing_id, (severity = 'CRITICAL') DESC, started_at DESC"""
+            )
+            active_alerts = {row["bearing_id"]: row["severity"] for row in cursor.fetchall()}
+    return summarize_fleet(assets, measurements, active_alerts)
 
 
 @app.post(
@@ -104,6 +133,9 @@ def get_alerts(bearing_id: int = 1):
     response_model=PredictionResponse,
 )
 def predict(request: PredictionRequest):
+    if request.bearing_id is not None and request.bearing_id != PRIMARY_BEARING.id:
+        raise HTTPException(status_code=422, detail="Live prediction is available for Bearing 4 only.")
+
     features = {
         "rms": request.rms,
         "std": request.std,

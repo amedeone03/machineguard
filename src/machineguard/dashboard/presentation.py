@@ -55,7 +55,7 @@ TREND_TONES = {"STABLE": "normal", "DEGRADING": "degrading", "RAPIDLY_DEGRADING"
 ACTION_TONES = {"low": "normal", "medium": "degrading", "high": "degrading", "critical": "critical"}
 
 
-def header_html(replay_enabled):
+def header_html(replay_enabled, context="NASA IMS · BEARING 4 · X-AXIS"):
     mode = (
         '<a href="#live-replay" class="mg-badge mg-replay">REPLAY MODE</a>'
         if replay_enabled else '<span class="mg-badge mg-neutral">HISTORICAL MODE</span>'
@@ -64,7 +64,7 @@ def header_html(replay_enabled):
     <header class="mg-header">
         <div><h1>MachineGuard</h1><p>Predictive Maintenance Control Center</p></div>
         <div class="mg-header-meta">
-            <span class="mg-context">NASA IMS · BEARING 4 · X-AXIS</span>
+            <span class="mg-context">{escape(context)}</span>
             {mode}
         </div>
     </header>

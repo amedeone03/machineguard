@@ -6,6 +6,7 @@ from machineguard.models.inference import (
     predict_anomaly,
 )
 from machineguard.models.train import ML_FEATURES
+from machineguard.services.fleet import PRIMARY_BEARING
 
 
 def score_historical_measurements():
@@ -22,6 +23,7 @@ def score_historical_measurements():
             dominant_frequency,
             spectral_energy
         FROM measurements
+        WHERE bearing_id = %s
         ORDER BY timestamp;
     """
 
@@ -29,6 +31,7 @@ def score_historical_measurements():
         measurements = pd.read_sql(
             select_query,
             connection,
+            params=(PRIMARY_BEARING.id,),
         )
 
         print(

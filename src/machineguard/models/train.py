@@ -42,7 +42,12 @@ def train_isolation_forest(
         csv_path,
         parse_dates=["timestamp"],
     )
+    return fit_isolation_forest(features_df, n_estimators, threshold_percentile)
 
+
+def fit_isolation_forest(
+    features_df, n_estimators=200, threshold_percentile=HEALTHY_THRESHOLD_PERCENTILE,
+):
     X = features_df[ML_FEATURES]
 
     healthy_mask = (

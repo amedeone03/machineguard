@@ -22,8 +22,12 @@ def extract_snapshot_features(
         header=None,
     )
 
-    signal = snapshot.iloc[:, channel_index]
+    features = extract_signal_features(snapshot.iloc[:, channel_index], sampling_rate)
+    features["timestamp"] = pd.to_datetime(file_path.name, format="%Y.%m.%d.%H.%M.%S")
+    return features
 
+
+def extract_signal_features(signal, sampling_rate=20_000):
     features = extract_time_features(signal)
 
     features["dominant_frequency"] = compute_dominant_frequency(
@@ -32,11 +36,6 @@ def extract_snapshot_features(
     )
 
     features["spectral_energy"] = compute_spectral_energy(signal)
-
-    features["timestamp"] = pd.to_datetime(
-        file_path.name,
-        format="%Y.%m.%d.%H.%M.%S",
-    )
 
     return features
 

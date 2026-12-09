@@ -39,7 +39,7 @@ def historical_rows():
 
 def api_response(url, rows):
     response = Mock()
-    payloads = {"measurements": rows, "alerts": [], "health": {"status": "ok"}}
+    payloads = {"measurements": rows, "alerts": [], "health": {"status": "ok"}, "bearings": []}
     response.json.return_value = payloads[url.rsplit("/", 1)[-1]]
     return response
 

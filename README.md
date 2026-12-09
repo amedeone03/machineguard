@@ -680,6 +680,48 @@ MLFLOW_TRACKING_URI=http://127.0.0.1:5001 \
   python -m machineguard.benchmark.run --output-json benchmark-results.json
 ```
 
+### Fleet monitoring
+
+The fleet uses four real X-axis channels from NASA IMS Set 1. Bearing 4 retains
+its original database ID and serving model. Each added bearing uses an independent
+healthy-only Isolation Forest and scaler fitted with the shared feature pipeline,
+with its own healthy 5th-percentile score threshold.
+
+| Bearing | Database ID | Zero-based X channel | Set 1 documented defect |
+| --- | ---: | ---: | --- |
+| Bearing 1 | 2 | 0 | None reported |
+| Bearing 2 | 3 | 2 | None reported |
+| Bearing 3 | 4 | 4 | Inner race |
+| Bearing 4 | 1 | 6 | Rolling element |
+
+The documented defects describe end-of-test findings. The last measurement is
+the recording endpoint. [NASA IMS dataset](https://data.nasa.gov/dataset/ims-bearings),
+[Set 1 channel arrangement and test outcomes](https://www.mdpi.com/2076-3417/13/10/5977)
+
+With the raw Set 1 archive extracted and the local database and alerts migration
+ready, run the following using the database and MLflow environment in
+[Running locally](#running-locally). An existing Bearing 4 history is preserved.
+On a fresh database the command uses the committed Bearing 4 feature CSV and its
+existing serving run. Repeated imports keep the same `(bearing_id, timestamp)`
+rows and sync alerts per asset.
+
+```bash
+python -m machineguard.data.prepare_fleet --raw-dir data/raw/IMS/1st_test
+```
+
+`GET /bearings` summarizes the fleet. `GET /measurements` and `GET /alerts`
+accept `?bearing_id=` and default to Bearing 4. Fleet rows sort critical first,
+then warning, degrading, or flagged, then normal or within baseline, then unscored.
+Ties sort by lower calibrated health, with missing health last, then database ID.
+The sidebar selects one bearing for details. Replay starts a fresh snapshot and
+cursor when selection changes. The current fleet summary is hidden during replay.
+
+Bearing 4 retains its run-specific health calibration, trend, RUL, feature
+explanations, and maintenance recommendations. Bearings 1–3 expose their own
+anomaly scores and flags, with warning-only alerts using the existing persistence
+rule. Calibrated fields display `N/A` for these bearings. The raw scores are
+relative to each bearing's own model. Live `/predict` and its form serve Bearing 4.
+
 ---
 
 ## MLflow

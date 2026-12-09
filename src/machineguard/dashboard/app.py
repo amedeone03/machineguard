@@ -6,7 +6,7 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-from machineguard.dashboard.data import load_measurements
+from machineguard.dashboard.data import load_fleet, load_measurements
 from machineguard.dashboard.api_client import (
     API_BASE_URL,
     check_api_health,
@@ -34,6 +34,7 @@ from machineguard.models.explain import (
 )
 from machineguard.models.health import CRITICAL_MAX_HEALTH_SCORE, NORMAL_MIN_HEALTH_SCORE
 from machineguard.services.alerts import detect_alert_episodes
+from machineguard.services.fleet import PRIMARY_BEARING, bearing_alert_states
 from machineguard.services.maintenance import recommend_maintenance
 
 
@@ -57,8 +58,57 @@ st.set_page_config(
 
 
 replay_enabled = st.sidebar.toggle("Live Replay")
+if not replay_enabled:
+    try:
+        fleet = load_fleet()
+    except httpx.HTTPError:
+        fleet = []
+    st.session_state.fleet_assets = {
+        row["id"]: {"name": row["name"], "axis": row["axis"]} for row in fleet
+    }
+
+assets = st.session_state.get("fleet_assets") or {
+    PRIMARY_BEARING.id: {"name": PRIMARY_BEARING.name, "axis": PRIMARY_BEARING.axis}
+}
+if st.session_state.get("selected_bearing_id") not in assets:
+    st.session_state.selected_bearing_id = min(assets)
+bearing_id = st.sidebar.selectbox(
+    "Selected bearing", sorted(assets), key="selected_bearing_id",
+    format_func=lambda value: assets[value]["name"],
+)
+bearing = assets[bearing_id]
+is_primary = bearing_id == PRIMARY_BEARING.id
+context = f"NASA IMS · {bearing['name'].upper()}"
+if bearing["axis"]:
+    context += f" · {bearing['axis']}-AXIS"
 st.html(DASHBOARD_STYLES)
-st.html(header_html(replay_enabled))
+st.html(header_html(replay_enabled, context))
+
+
+def anomaly_status(flag):
+    if pd.isna(flag):
+        return "Unscored"
+    return "Flagged" if flag else "Within baseline"
+
+
+if not replay_enabled and fleet:
+    st.subheader("Fleet overview")
+    st.dataframe([
+        {
+            "Bearing": row["name"],
+            "Active alert": row["active_alert_severity"] or "—",
+            "Health / 100": row["health_score"],
+            "Health state": row["health_state"] or "N/A",
+            "Anomaly": anomaly_status(row["anomaly_flag"]),
+            "Recommended action": row["recommendation"] or "N/A",
+            "Trend": row["trend"] or "N/A",
+            "Latest measurement": row["latest_timestamp"],
+            "Anomaly score": row["anomaly_score"],
+        } for row in fleet
+    ], hide_index=True, width="stretch", height="auto", column_config={
+        "Health / 100": st.column_config.NumberColumn(format="%.1f"),
+        "Anomaly score": st.column_config.NumberColumn(format="%.4f"),
+    })
 
 
 def render_prediction():
@@ -171,6 +221,22 @@ def render_overview(measurements, filtered_measurements, replay_time=None):
     # ---------------------------------------------------------
 
     latest_measurement = measurements.iloc[-1]
+
+    if not is_primary:
+        st.subheader("Current machine condition")
+        score = latest_measurement["anomaly_score"]
+        flag = latest_measurement["anomaly_flag"]
+        score_card, status_card, rms_card = st.columns(3)
+        with score_card:
+            st.html(card_html("Latest anomaly score", f"{score:.4f}" if pd.notna(score) else "N/A"))
+        with status_card:
+            tone = "degrading" if pd.notna(flag) and flag else "neutral"
+            st.html(card_html("Anomaly status", anomaly_status(flag), tone=tone, trend=True))
+        with rms_card:
+            rms = latest_measurement["rms"]
+            st.html(card_html("Latest RMS", f"{rms:.4f}" if pd.notna(rms) else "N/A"))
+        st.info("Calibrated health, trend, RUL, feature explanations, and maintenance recommendations are available for Bearing 4.")
+        return
 
     latest_smoothed_score = latest_measurement["smoothed_health_score"]
     latest_smoothed_state = latest_measurement["smoothed_health_state"]
@@ -447,20 +513,17 @@ def render_diagnostics(filtered_measurements):
             )
         )
 
-        anomaly_chart = (
-            score_line
-            + anomalous_points
-            + threshold_line
-        ).properties(
-            height=400
-        )
+        anomaly_chart = score_line + anomalous_points
+        if is_primary:
+            anomaly_chart = anomaly_chart + threshold_line
 
-        st.altair_chart(anomaly_chart, width="stretch")
+        st.altair_chart(anomaly_chart.properties(height=400), width="stretch")
 
-        st.caption(
-            f"Anomaly threshold: {ANOMALY_THRESHOLD:.4f}. "
-            "Scores below the threshold are classified as anomalous."
-        )
+        if is_primary:
+            st.caption(
+                f"Anomaly threshold: {ANOMALY_THRESHOLD:.4f}. "
+                "Scores below the threshold are classified as anomalous."
+            )
 
 
 
@@ -532,7 +595,7 @@ def render_recent_measurements(filtered_measurements):
     )
 
 
-def render_replay(measurements):
+def render_replay(measurements, replay_bearing_id, bearing_name):
     st.sidebar.caption("Replay shows all observations through the current position.")
     overview = st.empty()
     with st.container(border=True):
@@ -577,6 +640,8 @@ def render_replay(measurements):
 
     @st.fragment(run_every=state.interval if state.running else None)
     def playback():
+        if st.session_state.get("replay_bearing_id") != replay_bearing_id:
+            return
         previous = st.session_state.replay_state
         current = previous.advance(total, monotonic())
         st.session_state.replay_state = current
@@ -594,10 +659,13 @@ def render_replay(measurements):
         with overview.container():
             render_overview(visible, visible, replay_time=timestamp)
         with detail.container():
-            states = visible.set_index("timestamp")["smoothed_health_state"]
+            indexed = visible.set_index("timestamp")
+            states = bearing_alert_states(
+                replay_bearing_id, indexed["anomaly_score"], indexed["anomaly_flag"]
+            )
             alerts = detect_alert_episodes(states)
             render_recent_alerts([
-                {"bearing_name": "Bearing 4", **asdict(alert)} for alert in reversed(alerts[-10:])
+                {"bearing_name": bearing_name, **asdict(alert)} for alert in reversed(alerts[-10:])
             ])
             with st.expander("Signal diagnostics"):
                 render_diagnostics(visible)
@@ -606,23 +674,28 @@ def render_replay(measurements):
     playback()
 
 
+replay_keys = ("replay_measurements", "replay_state", "replay_target", "replay_speed", "replay_bearing_id")
+if not replay_enabled or st.session_state.get("replay_bearing_id") != bearing_id:
+    for key in replay_keys:
+        st.session_state.pop(key, None)
+
 if replay_enabled:
     if "replay_measurements" not in st.session_state:
-        st.session_state.replay_measurements = load_measurements()
+        st.session_state.replay_measurements = load_measurements(bearing_id)
         st.session_state.replay_state = ReplayState()
+        st.session_state.replay_bearing_id = bearing_id
     measurements = st.session_state.replay_measurements
     if measurements.empty:
         st.info("No historical measurements are available to replay.")
     else:
-        render_replay(measurements)
+        render_replay(measurements, bearing_id, bearing["name"])
 else:
-    for key in ("replay_measurements", "replay_state", "replay_target", "replay_speed"):
-        st.session_state.pop(key, None)
-    measurements = load_measurements()
+    measurements = load_measurements(bearing_id)
     if measurements.empty:
         st.info("No historical measurements are available.")
-        with st.expander("Live prediction"):
-            render_prediction()
+        if is_primary:
+            with st.expander("Live prediction"):
+                render_prediction()
         st.stop()
 
     st.sidebar.header("Filters")
@@ -635,6 +708,7 @@ else:
         value=(min_date, max_date),
         min_value=min_date,
         max_value=max_date,
+        key=f"bearing_dates_{bearing_id}",
     )
 
 
@@ -654,7 +728,8 @@ else:
 
     render_overview(measurements, filtered_measurements)
     try:
-        response = httpx.get(f"{API_BASE_URL}/alerts", timeout=10.0)
+        params = {} if is_primary else {"bearing_id": bearing_id}
+        response = httpx.get(f"{API_BASE_URL}/alerts", params=params, timeout=10.0)
         response.raise_for_status()
         render_recent_alerts(response.json())
     except httpx.HTTPError:
@@ -662,6 +737,7 @@ else:
         st.info("Saved alerts are unavailable. Check the local API and alert migration.")
     with st.expander("Signal diagnostics"):
         render_diagnostics(filtered_measurements)
-    with st.expander("Live prediction"):
-        render_prediction()
+    if is_primary:
+        with st.expander("Live prediction"):
+            render_prediction()
     render_recent_measurements(filtered_measurements)

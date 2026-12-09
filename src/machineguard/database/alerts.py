@@ -4,9 +4,8 @@ import pandas as pd
 from psycopg.rows import dict_row
 
 from machineguard.database.connection import get_connection
-from machineguard.models.health import classify_health_state, compute_health_score
-from machineguard.models.smoothing import smooth_health_scores
 from machineguard.services.alerts import detect_alert_episodes
+from machineguard.services.fleet import bearing_alert_states
 
 
 def sync_alerts(bearing_id: int) -> int:
@@ -17,7 +16,7 @@ def sync_alerts(bearing_id: int) -> int:
         if cursor.fetchone() is None:
             raise ValueError(f"Bearing {bearing_id} was not found.")
         cursor.execute(
-            """SELECT timestamp, anomaly_score FROM measurements
+            """SELECT timestamp, anomaly_score, anomaly_flag FROM measurements
                WHERE bearing_id = %s ORDER BY timestamp""",
             (bearing_id,),
         )
@@ -25,10 +24,11 @@ def sync_alerts(bearing_id: int) -> int:
         if not measurements:
             return 0
 
-        timestamps, scores = zip(*measurements)
-        anomaly_scores = pd.Series(scores, index=pd.DatetimeIndex(timestamps), dtype=float)
-        health = anomaly_scores.map(compute_health_score, na_action="ignore")
-        states = smooth_health_scores(health).map(classify_health_state, na_action="ignore")
+        timestamps, scores, flags = zip(*measurements)
+        index = pd.DatetimeIndex(timestamps)
+        states = bearing_alert_states(
+            bearing_id, pd.Series(scores, index=index, dtype=float), pd.Series(flags, index=index)
+        )
         alerts = detect_alert_episodes(states)
         cursor.executemany(
             """INSERT INTO alerts (bearing_id, started_at, ended_at, severity)
