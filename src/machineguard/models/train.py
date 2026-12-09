@@ -22,12 +22,21 @@ ML_FEATURES = [
 ]
 
 HEALTHY_TRAIN_END = pd.Timestamp("2003-11-15")
+HEALTHY_THRESHOLD_PERCENTILE = 5
+
+
+def make_isolation_forest(n_estimators=200):
+    return IsolationForest(
+        n_estimators=n_estimators,
+        contamination="auto",
+        random_state=42,
+    )
 
 
 def train_isolation_forest(
     csv_path,
     n_estimators=200,
-    threshold_percentile=5,
+    threshold_percentile=HEALTHY_THRESHOLD_PERCENTILE,
 ):
     features_df = pd.read_csv(
         csv_path,
@@ -48,11 +57,7 @@ def train_isolation_forest(
         X_healthy
     )
 
-    model = IsolationForest(
-        n_estimators=n_estimators,
-        contamination="auto",
-        random_state=42,
-    )
+    model = make_isolation_forest(n_estimators)
 
     model.fit(X_healthy_scaled)
 
@@ -74,7 +79,7 @@ if __name__ == "__main__":
     )
 
     n_estimators = 200
-    threshold_percentile = 5
+    threshold_percentile = HEALTHY_THRESHOLD_PERCENTILE
 
     mlflow.set_experiment(
     "machineguard-isolation-forest-serving"

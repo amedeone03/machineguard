@@ -640,6 +640,46 @@ open through the final recorded measurement. Alerts are displayed locally.
 Acknowledgement and external delivery, such as optional AWS SNS or email, are
 future work.
 
+### Model benchmarking
+
+Isolation Forest, RBF One-Class SVM (`gamma="scale"`, `nu=0.05`), and novelty
+LOF (20 neighbors) share the same seven features and `StandardScaler` fitted to
+the 969 observations before `2003-11-15 00:00:00`. Each detector uses its own
+healthy-score 5th percentile and flags scores strictly below it. The benchmark
+uses LOF's fitted training factors for calibration and its novelty scores for
+the 1,187 unseen rows. [scikit-learn novelty detection guide](https://scikit-learn.org/stable/modules/outlier_detection)
+
+Raw flags use the existing three-reading warning rule and 20-minute gap limit.
+Lead time runs to the final recorded measurement. Coverage is the share of
+post-cutoff observations flagged. Flag changes count flips between adjacent
+observations across the run.
+
+| Model | First warning (2003) | Lead | False / total warnings | Coverage | Flag changes | Mean scoring time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Isolation Forest | Nov 17 21:02:30 | 194.62 h | 4 / 23 | 65.46% | 135 | 0.00819 ms/row |
+| One-Class SVM | Nov 15 12:58:46 | 250.69 h | 1 / 27 | 76.16% | 185 | 0.00191 ms/row |
+| LOF | Nov 17 13:22:30 | 202.29 h | 0 / 29 | 73.29% | 171 | 0.00269 ms/row |
+
+One-Class SVM led on measured lead, coverage, and latency. LOF had the fewest
+assumed-healthy warning episodes, and Isolation Forest switched flags least.
+The first SVM warning lasted exactly three readings. Isolation Forest stays
+deployed while candidates await independent validation and calibration into
+the downstream health pipeline. This comparison uses one bearing, counts
+healthy warnings on fitted data, and treats the cutoff as a time boundary.
+Timing is one local batch pass, excluding scaling and serialization. Critical
+states and smoothing delay require a shared health calibration and are outside
+this comparison.
+
+Run the benchmark from the repository root with local MLflow running. It creates
+one run per candidate in `machineguard-anomaly-benchmark`, with a common batch
+tag, dataset fingerprint, model parameters, metrics, and a compressed detector
+and scaler bundle. Use `--no-mlflow` for offline execution.
+
+```bash
+MLFLOW_TRACKING_URI=http://127.0.0.1:5001 \
+  python -m machineguard.benchmark.run --output-json benchmark-results.json
+```
+
 ---
 
 ## MLflow
